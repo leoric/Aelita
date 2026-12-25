@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Aelita</title>
+        <item>
+            <title>2.0.0</title>
+            <pubDate>Fri, 25 Dec 2026 14:04:48 +0700</pubDate>
+            <sparkle:version>200</sparkle:version>
+            <sparkle:shortVersionString>2.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/leoric/Aelita/releases/download/v2.0.0/Aelita-2.0.0-AppleSilicon.dmg" length="12072825" type="application/octet-stream" sparkle:edSignature="6qBGY+8gmxjhtRe98N07Ds+6fjSkJl/zngTiQZrPfoGTAnULzooACj7jwH1Extw9EK0tI49TLXJQBo66WjiMDw=="/>
+        </item>
+    </channel>
+</rss>
