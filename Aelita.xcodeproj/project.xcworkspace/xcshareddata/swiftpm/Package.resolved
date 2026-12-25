@@ -1,0 +1,42 @@
+{
+  "originHash" : "e6120051306a508c333db70df88b9ba3e65b8eb28b037d64ae6184cec6543feb",
+  "pins" : [
+    {
+      "identity" : "crescendokit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kushalpandya/CrescendoKit",
+      "state" : {
+        "revision" : "f6f08bc3e79c755fe87dddccf3e116be663b0ca0",
+        "version" : "1.3.2"
+      }
+    },
+    {
+      "identity" : "grdb.swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/groue/GRDB.swift",
+      "state" : {
+        "revision" : "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d",
+        "version" : "7.12.1"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "7653e0fd5fedeac1951de8059ca891396f8b808c",
+        "version" : "2.11.1"
+      }
+    },
+    {
+      "identity" : "viewinspector",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/nalexn/ViewInspector",
+      "state" : {
+        "revision" : "2dacb6e514be19379c605a5a11564d0f3fea89d9",
+        "version" : "0.10.5"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,0 +1,64 @@
+import Foundation
+
+/// One play of one track, as ListenBrainz sees it: when it started, how much
+/// of it was actually heard, and whether it has been submitted.
+struct ListenSession {
+    /// Both services ask for half the track or this long, whichever comes first.
+    static let maximumRequired: TimeInterval = 240
+
+    let track: Track
+    private(set) var entryId: AudioEntryId
+    private(set) var startedAt: Date?
+    private(set) var heard: TimeInterval = 0
+    private(set) var isSubmitted = false
+    private(set) var isPlayCounted = false
+    private var last: (position: TimeInterval, date: Date)?
+
+    init(track: Track, entryId: AudioEntryId) {
+        self.track = track
+        self.entryId = entryId
+    }
+
+    /// The same listen, continuing under another engine entry.
+    func moved(to entryId: AudioEntryId) -> ListenSession {
+        var copy = self
+        copy.entryId = entryId
+        copy.interrupt()
+        return copy
+    }
+
+    /// Call while the track is playing. Only movement that playback itself can explain
+    /// counts, so seeking forward adds nothing.
+    mutating func sample(position: TimeInterval, at date: Date) {
+        if startedAt == nil { startedAt = date }
+        if let last {
+            let moved = position - last.position
+            if moved > 0, moved <= date.timeIntervalSince(last.date) + 1 { heard += moved }
+        }
+        last = (position, date)
+    }
+
+    /// The position is about to jump, or sampling stopped for a while.
+    mutating func interrupt() {
+        last = nil
+    }
+
+    /// True once, when the listener's play count rule is first met.
+    mutating func claimPlayCount(length: TimeInterval, rule: PlayCountRule) -> Bool {
+        guard !isPlayCounted, rule.isMet(heard: heard, length: length) else { return false }
+        isPlayCounted = true
+        return true
+    }
+
+    /// The play was counted before this session began.
+    mutating func markPlayCounted() {
+        isPlayCounted = true
+    }
+
+    /// True once, when enough of `length` seconds has been heard.
+    mutating func claimSubmission(length: TimeInterval) -> Bool {
+        guard !isSubmitted, length > 0, heard >= min(length / 2, Self.maximumRequired) else { return false }
+        isSubmitted = true
+        return true
+    }
+}
