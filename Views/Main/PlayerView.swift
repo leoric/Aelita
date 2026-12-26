@@ -124,6 +124,17 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            // One menu for the whole bar, empty space included.
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .contextMenu {
+                TrackContextMenuContent(items: currentTrackContextMenuItems)
+            }
+            // The menu depends on the source playlist's tracks, which may not be loaded
+            // yet (e.g. a restored queue).
+            .task(id: playlistManager.currentPlaylist?.id) {
+                await loadSourcePlaylistTracks()
+            }
             .environment(\.lovedAccent, controlAccent)
         }
         .frame(maxWidth: .infinity)
@@ -201,8 +212,7 @@ struct PlayerView: View {
             }
 
             PlayerAlbumArtView(
-                trackInfo: trackArtworkInfo,
-                contextMenuItems: currentTrackContextMenuItems
+                trackInfo: trackArtworkInfo
             ) {
                 if let currentTrack = playbackManager.currentTrack {
                     NotificationCenter.default.post(
@@ -229,7 +239,6 @@ struct PlayerView: View {
         } else {
             PlayerTrackDetailsView(
                 track: playbackManager.currentTrack,
-                contextMenuItems: currentTrackContextMenuItems,
                 playlistManager: playlistManager,
                 showTechnicalInfo: showTrackTechnicalInfo,
                 showFavoriteButton: playerRatingDisplay == .loved
@@ -589,13 +598,47 @@ struct PlayerView: View {
         }
     }
     
+    /// The menu the playing track has in the list it is playing from.
     private var currentTrackContextMenuItems: [ContextMenuItem] {
         guard let track = playbackManager.currentTrack else { return [] }
-        
-        return TrackContextMenu.createPlayerViewMenuItems(
-            for: track,
-            playlistManager: playlistManager
+        var listTrack = track
+        var context = TrackContextMenu.MenuContext.library
+
+        switch playlistManager.currentQueueSource {
+        case .playlist:
+            // A track that was added to the queue may not be in the playlist.
+            if let playlistID = playlistManager.currentPlaylist?.id,
+               let playlist = playlistManager.playlists.first(where: { $0.id == playlistID }),
+               let member = playlist.tracks.first(where: { $0.url.path == track.url.path }) {
+                listTrack = member
+                context = .playlist(playlist)
+            }
+        case .folder:
+            if let folder = AppCoordinator.shared?.libraryManager.folders.first(where: { $0.id == track.folderId }) {
+                context = .folder(folder)
+            }
+        case .library:
+            break
+        }
+
+        return TrackContextMenu.createMenuItems(
+            for: listTrack,
+            playlistManager: playlistManager,
+            currentContext: context
         )
+    }
+
+    private func loadSourcePlaylistTracks() async {
+        guard let playlist = playlistManager.currentPlaylist,
+              let live = playlistManager.playlists.first(where: { $0.id == playlist.id }),
+              live.tracks.isEmpty
+        else { return }
+
+        if live.type == .smart {
+            await playlistManager.loadSmartPlaylistTracks(live)
+        } else {
+            playlistManager.loadPlaylistTracks(for: live.id)
+        }
     }
 
     // MARK: - Helper Methods
@@ -637,7 +680,6 @@ struct PlayerView: View {
 
 struct PlayerTrackDetailsView: View, Equatable {
     let track: Track?
-    let contextMenuItems: [ContextMenuItem]
     let playlistManager: PlaylistManager
     let showTechnicalInfo: Bool
     let showFavoriteButton: Bool
@@ -668,9 +710,6 @@ struct PlayerTrackDetailsView: View, Equatable {
                     .foregroundColor(.primary)
                     .truncationMode(.tail)
                     .help(track?.title ?? "")
-                    .contextMenu {
-                        TrackContextMenuContent(items: contextMenuItems)
-                    }
 
                 if showFavoriteButton, let track = track {
                     FavoriteButtonView(
@@ -690,9 +729,6 @@ struct PlayerTrackDetailsView: View, Equatable {
             )
             .frame(height: textRowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contextMenu {
-                TrackContextMenuContent(items: contextMenuItems)
-            }
 
             // Album with marquee
             MarqueeText(
@@ -702,9 +738,6 @@ struct PlayerTrackDetailsView: View, Equatable {
             )
             .frame(height: textRowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contextMenu {
-                TrackContextMenuContent(items: contextMenuItems)
-            }
 
             if showTechnicalInfo {
                 formatBadgeRow
@@ -863,7 +896,6 @@ struct TrackArtworkInfo: Equatable {
 
 struct PlayerAlbumArtView: View, Equatable {
     let trackInfo: TrackArtworkInfo?
-    let contextMenuItems: [ContextMenuItem]
     let onTap: (() -> Void)?
 
     static func == (lhs: PlayerAlbumArtView, rhs: PlayerAlbumArtView) -> Bool {
@@ -874,9 +906,6 @@ struct PlayerAlbumArtView: View, Equatable {
         AlbumArtworkImage(artworkData: trackInfo?.artworkData)
             .onTapGesture {
                 onTap?()
-            }
-            .contextMenu {
-                TrackContextMenuContent(items: contextMenuItems)
             }
     }
 }
