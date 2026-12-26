@@ -107,6 +107,10 @@ struct PlayerView: View {
             PlayerBarBackground(colors: gradientColors, style: playerBarBackgroundStyle)
                 .equatable()
 
+            if playbackManager.currentStation == nil, playbackManager.currentTrack?.isExternal == true {
+                ExternalStripes(tint: controlTint)
+            }
+
             // Content layer
             HStack(spacing: 20) {
                 // Left section: Album art and track info
@@ -711,7 +715,9 @@ struct PlayerTrackDetailsView: View, Equatable {
                     .truncationMode(.tail)
                     .help(track?.title ?? "")
 
-                if showFavoriteButton, let track = track {
+                if track?.isExternal == true {
+                    NotInLibraryBadge()
+                } else if showFavoriteButton, let track = track {
                     FavoriteButtonView(
                         trackId: track.id,
                         isFavorite: track.isFavorite

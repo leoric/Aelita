@@ -62,6 +62,7 @@ struct ContentView: View {
     private var mainWindowPanelState: MainWindowPanelState = .none
     @State private var rightSidebarContent: RightSidebarContent = .none
     @State private var selectedTracks: [Track] = []
+    @State private var trackInfoWidth: CGFloat = 0
     @State private var isImmersiveActive = false
     // Toolbar state captured before immersive hides it, so closing restores it.
     @State private var immersiveToolbarWasVisible = true
@@ -132,6 +133,12 @@ struct ContentView: View {
                 .transition(.move(edge: .bottom))
             }
         }
+        .fileDropTarget(
+            isHome: selectedTab == .home,
+            playlistManager: playlistManager,
+            excludedTrailing: isTrackInfoOpen ? trackInfoWidth : 0,
+            showHome: { selectedTab = .home }
+        )
         .onChange(of: isImmersiveActive) { _, active in
             guard !active else { return }
 
@@ -344,6 +351,10 @@ struct ContentView: View {
     @ViewBuilder private var leftSidebar: some View {
         ZStack {
             HomeSidebarView(selectedItem: $selectedHomeSidebarItem)
+                .environment(\.reportsFileDropFrames, true)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                    FileDropState.shared.sidebarFrame = $0
+                }
                 .opacity(selectedTab == .home ? 1 : 0)
                 .allowsHitTesting(selectedTab == .home)
 
@@ -426,10 +437,16 @@ struct ContentView: View {
                 set: { if !$0 { rightSidebarContent = .none } }
             ))
             .background(.ultraThinMaterial)
+            .environment(\.reportsFileDropFrames, true)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                FileDropState.shared.queueFrame = $0
+            }
+            .onDisappear { FileDropState.shared.queueFrame = nil }
         case .trackInfo(let tracks):
             TrackDetailView(tracks: tracks) {
                 rightSidebarContent = .none
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackInfoWidth = $0 }
         case .lyrics:
             TrackLyricsView {
                 rightSidebarContent = .none
@@ -663,6 +680,7 @@ private extension ContentView {
                 animation: .transform,
                 isDisabled: false
             )
+            .background(FileDropTabsAnchor(count: showFoldersTab ? 4 : 3))
         }
 
         // Do not remove this spacer, it allows
@@ -702,6 +720,7 @@ private extension ContentView {
                 animation: .transform,
                 isDisabled: false
             )
+            .background(FileDropTabsAnchor(count: showFoldersTab ? 4 : 3))
         }
 
         ToolbarItem(placement: .confirmationAction) {

@@ -98,6 +98,8 @@ struct PlayQueueContent: View {
     @EnvironmentObject var playbackManager: PlaybackManager
     @EnvironmentObject var playlistManager: PlaylistManager
     @State private var draggedIndex: Int?
+    @Environment(\.reportsFileDropFrames)
+    private var reportsFileDropFrames
 
     var body: some View {
         Group {
@@ -177,6 +179,12 @@ struct PlayQueueContent: View {
             secondaryTextColor: secondaryTextColor,
             scale: scale
         )
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            if reportsFileDropFrames { FileDropState.shared.queueRows[track.id] = $0 }
+        }
+        .onDisappear {
+            if reportsFileDropFrames { FileDropState.shared.queueRows[track.id] = nil }
+        }
         .onDrag {
             draggedIndex = position
             return NSItemProvider(object: track.id.uuidString as NSString)
@@ -318,6 +326,11 @@ struct QueueDropDelegate: DropDelegate {
     let destinationIndex: Int
     @Binding var draggedIndex: Int?
     let playlistManager: PlaylistManager
+
+    // Files from Finder carry their name as text too; they belong to the window's drop.
+    func validateDrop(info: DropInfo) -> Bool {
+        !info.hasItemsConforming(to: [.fileURL])
+    }
 
     func performDrop(info: DropInfo) -> Bool {
         draggedIndex = nil

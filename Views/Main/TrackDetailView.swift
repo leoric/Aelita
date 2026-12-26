@@ -66,9 +66,15 @@ struct TrackDetailView: View {
                 .transition(.opacity)
             }
 
+            if tracks.allSatisfy(\.isExternal) {
+                ExternalStripes(tint: gradientColors.first ?? .accentColor)
+            }
+
             VStack(spacing: 0) {
                 // Show loading or content based on state
-                if isLoading && fullTrack == nil {
+                if let external = tracks.first, tracks.allSatisfy(\.isExternal) {
+                    externalTrackSection(external)
+                } else if isLoading && fullTrack == nil {
                     // Loading state
                     VStack {
                         ProgressView()
@@ -152,7 +158,7 @@ struct TrackDetailView: View {
         }
         // Compared by database id: a tag edit swaps a track's list identity without changing
         // which track this is, and the panel must not reload (and flash) for that.
-        .onChange(of: tracks.map(\.trackId)) { oldIds, newIds in
+        .onChange(of: tracks.map { $0.trackId.map(String.init) ?? $0.url.path }) { oldIds, newIds in
             if oldIds != newIds {
                 isLoading = true
                 fullTrack = nil
@@ -221,7 +227,7 @@ struct TrackDetailView: View {
         gradientTask?.cancel()
         gradientTask = ArtworkGradient.resolve(
             id: track.id,
-            artworkData: track.albumArtworkData,
+            artworkData: track.isExternal ? track.artworkData : track.albumArtworkData,
             enabled: useArtworkColors,
             isDark: colorScheme == .dark,
             animation: .easeOut(duration: AnimationDuration.mediumDuration)
@@ -368,6 +374,61 @@ struct TrackDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Files Outside the Library
+
+    /// Read-only: there is no library record to show or edit.
+    private func externalTrackSection(_ track: Track) -> some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                externalArtwork(track)
+                NotInLibraryBadge()
+                Text(track.title)
+                    .font(.title2.weight(.semibold))
+                Text(track.displayArtist)
+                Text(track.displayAlbum)
+                    .foregroundColor(.secondary)
+                Text(HelperUtils.formattedShortDuration(track.duration))
+                    .monospacedDigit()
+                Text("Favorites, playlists, play counts and tag editing need the file to be in your library.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Text(track.url.path)
+                    .font(.caption)
+                    .textSelection(.enabled)
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([track.url])
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Self.contentMargin)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func externalArtwork(_ track: Track) -> some View {
+        if let data = track.artworkData, let image = NSImage(data: data) {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: Self.artworkWidth, height: Self.artworkWidth)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+        } else {
+            MissingArtworkPlaceholder(.elsewhere, iconFillsFrame: true) {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.gray.opacity(0.2))
+                    .overlay(
+                        Image(systemName: Icons.musicNote)
+                            .font(.system(size: 60))
+                            .foregroundColor(.secondary)
+                    )
+            }
+            .frame(width: Self.artworkWidth, height: Self.artworkWidth)
+        }
     }
 
     // MARK: - Artwork Section

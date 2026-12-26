@@ -95,6 +95,9 @@ struct SidebarListView<Item: SidebarItem>: View {
         }
     }
 
+    @Environment(\.reportsFileDropFrames)
+    private var reportsFileDropFrames
+
     // MARK: - Items List
 
     private var itemsList: some View {
@@ -174,6 +177,9 @@ struct SidebarListView<Item: SidebarItem>: View {
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 4)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
+                    if reportsFileDropFrames { FileDropState.shared.sidebarItemsBottom = $0 }
+                }
             }
             .onAppear {
                 // Clear leftover drag state so a stale indicator can't leak in from another sidebar.
@@ -233,6 +239,11 @@ struct SidebarListView<Item: SidebarItem>: View {
 // MARK: - Reorder Drop Delegate
 
 private struct SidebarReorderDropDelegate<Item: SidebarItem>: DropDelegate {
+    // Leave files from Finder to the window's drop.
+    func validateDrop(info: DropInfo) -> Bool {
+        !info.hasItemsConforming(to: [.fileURL])
+    }
+
     let targetItem: Item
     let targetIndex: Int
     let items: [Item]
@@ -287,6 +298,11 @@ private struct SidebarReorderDropDelegate<Item: SidebarItem>: DropDelegate {
 
 /// Moves the dragged item to the end of the reorderable region (drops below the last row).
 private struct SidebarEndDropDelegate<Item: SidebarItem>: DropDelegate {
+    // Leave files from Finder to the window's drop.
+    func validateDrop(info: DropInfo) -> Bool {
+        !info.hasItemsConforming(to: [.fileURL])
+    }
+
     let items: [Item]
     let reorderableFromIndex: Int
     @Binding var draggedItemID: UUID?

@@ -33,13 +33,76 @@ extension PlaylistManager {
 
     /// Replaces the play queue with the opened files, in order, and starts playing.
     func openFiles(_ urls: [URL]) async {
-        guard let dbManager = libraryManager?.databaseManager else { return }
+        let queue = await tracks(for: urls)
+        guard !queue.isEmpty, !Task.isCancelled else { return }
 
+        await MainActor.run {
+            AppCoordinator.shared?.cancelPlaybackRestoration()
+            currentQueueSource = .library
+            playTrack(queue[0], fromTracks: queue)
+        }
+    }
+
+    /// Puts the files into the queue before the entry `following`, or at the end, without
+    /// interrupting what is playing.
+    func insertFiles(_ urls: [URL], before following: UUID?) async {
+        let added = await tracks(for: urls)
+        guard !added.isEmpty else { return }
+
+        await MainActor.run {
+            AppCoordinator.shared?.cancelPlaybackRestoration()
+
+            if currentQueue.isEmpty {
+                // As with "Add to Queue", an empty queue starts playing.
+                currentQueue = added
+                currentQueueIndex = -1
+                if audioPlayer?.currentStation == nil {
+                    currentQueueIndex = 0
+                    audioPlayer?.startQueue(at: 0)
+                }
+                return
+            }
+
+            var position = currentQueue.firstIndex { $0.id == following } ?? currentQueue.count
+            for track in added {
+                currentQueue.insert(track, at: position)
+                // The cursor moves first: the engine mirror reads it.
+                if currentQueueIndex >= 0, position <= currentQueueIndex {
+                    currentQueueIndex += 1
+                }
+                audioPlayer?.queueDidInsert(track, at: position)
+                position += 1
+            }
+        }
+    }
+
+    /// The tracks for files, folders and playlists, in order. Reports what could not be read.
+    private func tracks(for urls: [URL]) async -> [Track] {
+        guard let dbManager = libraryManager?.databaseManager else { return [] }
+
+        await MainActor.run {
+            NotificationManager.shared.startActivity(String(localized: "Opening files..."))
+        }
+        let result = await readTracks(for: urls, in: dbManager)
+        await MainActor.run {
+            NotificationManager.shared.stopActivity()
+            if Task.isCancelled { return }
+            if result.tracks.isEmpty {
+                NotificationManager.shared.addMessage(.error, String(localized: "None of the opened files could be played"))
+            } else if result.skipped > 0 {
+                NotificationManager.shared.addMessage(.info, String(localized: "Skipped \(result.skipped) unavailable files"))
+            }
+        }
+        return result.tracks
+    }
+
+    private func readTracks(for urls: [URL], in dbManager: DatabaseManager) async -> (tracks: [Track], skipped: Int) {
         let entries = urls.flatMap(openEntries)
         var tracks: [Track?] = []
         var blocked: [String] = []
 
         for entry in entries {
+            if Task.isCancelled { break }
             let (track, deniedPath) = await resolve(entry, in: dbManager)
             tracks.append(track)
             if let deniedPath { blocked.append(deniedPath) }
@@ -63,26 +126,32 @@ extension PlaylistManager {
         }
 
         // A newer open request takes over.
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return ([], 0) }
 
-        let queue = tracks.compactMap { $0 }
-        let skipped = entries.count - queue.count
+        let found = tracks.compactMap { $0 }
+        return (found, entries.count - found.count)
+    }
 
-        await MainActor.run {
-            if queue.isEmpty {
-                NotificationManager.shared.addMessage(.error, String(localized: "None of the opened files could be played"))
-                return
-            }
-            if skipped > 0 {
-                NotificationManager.shared.addMessage(.info, String(localized: "Skipped \(skipped) unavailable files"))
-            }
-            AppCoordinator.shared?.cancelPlaybackRestoration()
-            currentQueueSource = .library
-            playTrack(queue[0], fromTracks: queue)
-        }
+    /// Every song under `folder`, in path order. Playlists inside are left out, as they would
+    /// repeat the same songs.
+    private func audioFiles(in folder: URL) -> [URL] {
+        let enumerator = FileManager.default.enumerator(
+            at: folder,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        )
+        return (enumerator?.allObjects as? [URL] ?? [])
+            .filter { AudioFormat.isSupported($0.pathExtension) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 
     private func openEntries(for url: URL) -> [OpenEntry] {
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            return audioFiles(in: url).map {
+                OpenEntry(candidates: [$0.standardizedFileURL.path], isFromPlaylist: false)
+            }
+        }
+
         guard Self.playlistFileExtensions.contains(url.pathExtension.lowercased()) else {
             return [OpenEntry(candidates: [url.standardizedFileURL.path], isFromPlaylist: false)]
         }
