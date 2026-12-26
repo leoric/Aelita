@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LibrarySidebarView: View {
     @EnvironmentObject var libraryManager: LibraryManager
+    @EnvironmentObject var playlistManager: PlaylistManager
     @Binding var selectedFilterType: LibraryFilterType
     @Binding var selectedFilterItem: LibraryFilterItem?
     @Binding var pendingSelection: LibraryFilterRequest?
@@ -313,7 +314,15 @@ struct LibrarySidebarView: View {
     private func createContextMenuItems(for item: LibrarySidebarItem) -> [ContextMenuItem] {
         // Don't show context menu for "All" items
         guard !item.filterName.isEmpty else { return [] }
-        return libraryManager.contextMenuItems(filterType: item.filterType, filterValue: item.filterName, albumId: item.albumId)
+
+        let playback = EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+        let playbackItems = playback.items(filterType: item.filterType, filterValue: item.filterName, albumId: item.albumId)
+        let managementItems = libraryManager.contextMenuItems(
+            filterType: item.filterType,
+            filterValue: item.filterName,
+            albumId: item.albumId
+        )
+        return playbackItems + [.divider] + managementItems
     }
 }
 
@@ -332,5 +341,6 @@ struct LibrarySidebarView: View {
         selectedSidebarItem: $selectedSidebarItem
     )
     .environmentObject(LibraryManager())
+    .environmentObject(PlaylistManager())
     .frame(width: 250, height: 500)
 }

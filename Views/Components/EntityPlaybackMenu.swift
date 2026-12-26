@@ -1,9 +1,9 @@
 import Foundation
 
-/// Play, Shuffle, Play Next and Add to Queue for entity tiles.
+/// Play, Shuffle, Play Next and Add to Queue for entity tiles and Library sidebar rows.
 ///
 /// Tracks load only when an action runs, with the same queries and ordering as the
-/// view the tile opens.
+/// view that selecting the tile or row shows.
 @MainActor
 struct EntityPlaybackMenu {
     let libraryManager: LibraryManager
@@ -18,6 +18,13 @@ struct EntityPlaybackMenu {
         let source: PlaylistManager.QueueSource = entity is FolderEntity ? .folder : .library
         return makeItems(source: source, playlist: nil) {
             tracks(for: entity, artistRole: artistRole)
+        }
+    }
+
+    /// Items for a Library sidebar row.
+    func items(filterType: LibraryFilterType, filterValue: String, albumId: Int64?) -> [ContextMenuItem] {
+        makeItems(source: .library, playlist: nil) {
+            libraryTracks(filterType: filterType, value: filterValue, albumId: albumId)
         }
     }
 
@@ -52,6 +59,26 @@ struct EntityPlaybackMenu {
             return tracks.sorted(using: TrackSortPreferences.loadGlobal())
         }
         return []
+    }
+
+    /// Mirrors `LibraryView`, which lists search results while a global search is active.
+    private func libraryTracks(filterType: LibraryFilterType, value: String, albumId: Int64?) -> [Track] {
+        if !libraryManager.globalSearchText.isEmpty {
+            return libraryManager.searchResults
+                .filter { filterType.trackMatches($0, filterValue: value) }
+                .sorted(using: TrackSortPreferences.loadGlobal())
+        }
+
+        var tracks = libraryManager.getTracksBy(filterType: filterType, value: value, albumId: albumId)
+        libraryManager.databaseManager.populateAlbumArtworkForTracks(&tracks)
+
+        if filterType == .albums {
+            return tracks.sorted(using: Track.albumSortOrder)
+        }
+        if filterType.usesMultiArtistParsing {
+            return orderedPersonTracks(tracks)
+        }
+        return tracks.sorted(using: TrackSortPreferences.loadGlobal())
     }
 
     private func personTracks(name: String, role: LibraryFilterType) -> [Track] {
