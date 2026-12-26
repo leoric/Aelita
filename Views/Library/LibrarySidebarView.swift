@@ -12,6 +12,8 @@ struct LibrarySidebarView: View {
     @State private var searchText = ""
     @State private var sortAscending = true
     @State private var sortCache: SortCache?
+    @State private var artworkIndex = LibrarySidebarArtworkIndex()
+    @State private var artworkGeneration = 0
 
     private struct SortCache {
         let input: [LibraryFilterItem]
@@ -41,9 +43,17 @@ struct LibrarySidebarView: View {
                 },
                 contextMenuItems: { item in
                     createContextMenuItems(for: item)
+                },
+                leadingContent: { item in
+                    artworkContent(for: item)
                 }
             )
         }
+        .task(id: "\(selectedFilterType.rawValue)-\(artworkGeneration)") {
+            await loadArtwork()
+        }
+        .onReceive(libraryManager.$cachedArtistEntities) { _ in artworkGeneration += 1 }
+        .onReceive(libraryManager.$cachedAlbumEntities) { _ in artworkGeneration += 1 }
         .onAppear {
             // First update the filtered items
             updateFilteredItems()
@@ -125,6 +135,7 @@ struct LibrarySidebarView: View {
             updateFilteredItems()
         }
         .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
+            artworkGeneration += 1
             updateFilteredItems()
         }
     }
@@ -141,6 +152,44 @@ struct LibrarySidebarView: View {
             )
 
             SortDirectionButton(ascending: $sortAscending)
+        }
+    }
+
+    // MARK: - Artwork
+
+    private func loadArtwork() async {
+        let index: LibrarySidebarArtworkIndex
+
+        switch selectedFilterType {
+        case .albums:
+            await libraryManager.loadEntitiesAsync()
+            index = LibrarySidebarArtworkIndex(albums: libraryManager.albumEntities)
+        case .artists:
+            await libraryManager.loadEntitiesAsync()
+            index = LibrarySidebarArtworkIndex(artists: libraryManager.cachedArtistEntities)
+        case .albumArtists, .composers:
+            let role = selectedFilterType.artistRole ?? TrackArtist.Role.artist
+            let database = libraryManager.databaseManager
+            let artists = await Task.detached { database.getArtistEntities(role: role) }.value
+            index = LibrarySidebarArtworkIndex(artists: artists)
+        case .genres, .decades, .years:
+            index = LibrarySidebarArtworkIndex()
+        }
+
+        guard !Task.isCancelled else { return }
+        artworkIndex = index
+    }
+
+    private func artworkContent(for item: LibrarySidebarItem) -> AnyView? {
+        switch item.filterType {
+        case .artists, .albumArtists, .composers, .albums:
+            return AnyView(LibrarySidebarArtworkView(
+                data: artworkIndex.data(for: item),
+                icon: item.icon,
+                isSelected: selectedSidebarItem?.id == item.id
+            ))
+        case .genres, .decades, .years:
+            return nil
         }
     }
 

@@ -8,6 +8,8 @@ struct SidebarView<Item: SidebarItem>: View {
     let onItemTap: (Item) -> Void
     let contextMenuItems: ((Item) -> [ContextMenuItem])?
     let trailingContent: ((Item) -> AnyView)?
+    /// Replaces a row's icon when it returns a view.
+    var leadingContent: ((Item) -> AnyView?)?
 
     // Header configuration
     let headerTitle: String?
@@ -63,7 +65,8 @@ struct SidebarView<Item: SidebarItem>: View {
             showCount: showCount,
             trailingContent: trailingContent,
             reorderableFromIndex: reorderableFromIndex,
-            onReorder: onReorder
+            onReorder: onReorder,
+            leadingContent: leadingContent
         )
     }
 }
@@ -79,6 +82,7 @@ extension SidebarView where Item == LibrarySidebarItem {
         showAllItem: Bool = true,
         onItemTap: @escaping (LibrarySidebarItem) -> Void,
         contextMenuItems: ((LibrarySidebarItem) -> [ContextMenuItem])? = nil,
+        leadingContent: ((LibrarySidebarItem) -> AnyView?)? = nil
     ) {
         // Create items list
         var items: [LibrarySidebarItem] = []
@@ -107,10 +111,11 @@ extension SidebarView where Item == LibrarySidebarItem {
             contextMenuItems: contextMenuItems,
             headerTitle: nil,
             headerControls: nil,
-            showIcon: true,
+            showIcon: filterType != .genres,
             iconColor: .secondary,
             showCount: false,
             trailingContent: nil
         )
+        self.leadingContent = leadingContent
     }
 }

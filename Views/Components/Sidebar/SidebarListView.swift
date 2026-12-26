@@ -8,6 +8,8 @@ struct SidebarListView<Item: SidebarItem>: View {
     let onItemTap: (Item) -> Void
     let contextMenuItems: ((Item) -> [ContextMenuItem])?
     let trailingContent: ((Item) -> AnyView)?
+    /// Replaces a row's icon when it returns a view.
+    let leadingContent: ((Item) -> AnyView?)?
 
     // Header configuration
     let headerTitle: String?
@@ -38,7 +40,8 @@ struct SidebarListView<Item: SidebarItem>: View {
         showCount: Bool = false,
         trailingContent: ((Item) -> AnyView)? = nil,
         reorderableFromIndex: Int? = nil,
-        onReorder: (([Item]) -> Void)? = nil
+        onReorder: (([Item]) -> Void)? = nil,
+        leadingContent: ((Item) -> AnyView?)? = nil
     ) {
         self.items = items
         self._selectedItem = selectedItem
@@ -52,6 +55,7 @@ struct SidebarListView<Item: SidebarItem>: View {
         self.trailingContent = trailingContent
         self.reorderableFromIndex = reorderableFromIndex
         self.onReorder = onReorder
+        self.leadingContent = leadingContent
     }
 
     var body: some View {
@@ -107,7 +111,8 @@ struct SidebarListView<Item: SidebarItem>: View {
                         },
                         onHover: { isHovered in
                             hoveredItemID = isHovered ? item.id : nil
-                        }
+                        },
+                        leadingContent: leadingContent
                     )
                     .overlay(alignment: .top) {
                         if dropTargetItemID == item.id && draggedItemID != item.id && isDraggable {

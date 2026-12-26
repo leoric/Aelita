@@ -12,6 +12,8 @@ struct SidebarItemRow<Item: SidebarItem>: View {
     let trailingContent: ((Item) -> AnyView)?
     let onTap: () -> Void
     let onHover: (Bool) -> Void
+    /// Replaces the icon when it returns a view.
+    let leadingContent: ((Item) -> AnyView?)?
 
     init(
         item: Item,
@@ -22,7 +24,8 @@ struct SidebarItemRow<Item: SidebarItem>: View {
         showCount: Bool = true,
         trailingContent: ((Item) -> AnyView)? = nil,
         onTap: @escaping () -> Void,
-        onHover: @escaping (Bool) -> Void
+        onHover: @escaping (Bool) -> Void,
+        leadingContent: ((Item) -> AnyView?)? = nil
     ) {
         self.item = item
         self.isSelected = isSelected
@@ -33,6 +36,7 @@ struct SidebarItemRow<Item: SidebarItem>: View {
         self.trailingContent = trailingContent
         self.onTap = onTap
         self.onHover = onHover
+        self.leadingContent = leadingContent
     }
 
     @State private var isTitleTruncated = false
@@ -69,7 +73,9 @@ struct SidebarItemRow<Item: SidebarItem>: View {
     // MARK: - Icon View
     
     @ViewBuilder private var iconView: some View {
-        if showIcon, let icon = item.icon {
+        if let content = leadingContent?(item) {
+            content
+        } else if showIcon, let icon = item.icon {
             Group {
                 if icon.hasPrefix("custom.") {
                     Image(icon)
