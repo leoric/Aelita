@@ -20,6 +20,7 @@ struct EntityTypeView: View {
     @State private var categoryEntities: [CategoryEntity] = []
     @State private var isLoading = true
     @State private var refreshGeneration = 0
+    @State private var filterText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,6 +67,15 @@ struct EntityTypeView: View {
 
     private var header: some View {
         TrackListHeader(title: filterType.pluralDisplayName, trackCount: entityCount) {
+            if filterType == .artists || filterType == .albums {
+                SearchInputField(
+                    text: $filterText,
+                    placeholder: filterType.filterPlaceholder,
+                    fontSize: 11
+                )
+                .frame(width: 160)
+            }
+
             if filterType == .albums {
                 albumSortMenu
             } else {
@@ -123,13 +133,13 @@ struct EntityTypeView: View {
             // Album artists and composers pin by filter type, not by entity:
             // `createPinContextMenuItem(for:)` maps any `ArtistEntity` to `artists`.
             EntityGridView(
-                entities: artistEntities,
+                entities: matchingFilter(artistEntities),
                 onSelectEntity: { onSelectEntity($0, filterType == .artists ? nil : roleCarrier(for: $0.name)) },
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
         case .albums:
             EntityGridView(
-                entities: albumEntities,
+                entities: matchingFilter(albumEntities),
                 onSelectEntity: { onSelectEntity($0, nil) },
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
@@ -140,6 +150,13 @@ struct EntityTypeView: View {
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
         }
+    }
+
+    private func matchingFilter<T: Entity>(_ entities: [T]) -> [T] {
+        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return entities }
+
+        return entities.filter { $0.displayName.localizedCaseInsensitiveContains(query) }
     }
 
     // MARK: - Context Menu
