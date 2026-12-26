@@ -344,7 +344,7 @@ enum M4ATagWriter {
 
     private static func apply(_ edit: TagEdit, to items: inout [ID3v2Frame]) {
         setText("©nam", edit.title, in: &items)
-        setText("©ART", edit.artist, in: &items)
+        setText("©ART", edit.artist.map(MultiValueTag.normalized), in: &items)
         setText("©alb", edit.album, in: &items)
         setText("aART", edit.albumArtist, in: &items)
         setText("©wrt", edit.composer, in: &items)

@@ -54,6 +54,18 @@ final class OpusTagWriterTests: TemporaryDirectoryTestCase {
         XCTAssertTrue(try contains(url, "ARTIST=A"))
     }
 
+    func testSeveralArtistsBecomeSeveralComments() throws {
+        for fixture in [Fixture.flac, .opus] {
+            let url = try makeFile(fixture)
+            _ = try TagWriter.apply(TagEdit(artist: "First; Second"), to: url)
+
+            XCTAssertTrue(try contains(url, "ARTIST=First"), "\(fixture)")
+            XCTAssertTrue(try contains(url, "ARTIST=Second"), "\(fixture)")
+            XCTAssertFalse(try contains(url, "First; Second"), "\(fixture)")
+            try assertAudioIntact(url, fixture)
+        }
+    }
+
     /// Gives every page of an Ogg stream another serial number, fixing the checksums.
     private static func withSerial(_ serial: UInt32, _ bytes: [UInt8]) -> [UInt8] {
         var out = bytes

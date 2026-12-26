@@ -471,13 +471,15 @@ enum ArtistParser {
 
     // MARK: - Deduplication
 
-    /// Deduplicates and cleans artist names, preferring longer formatting.
+    /// Deduplicates and cleans artist names, preferring longer formatting. Keeps the tag's order,
+    /// because the first artist is treated as the primary one.
     private static func deduplicateArtists(_ artists: [String], unknownPlaceholder: String) -> [String] {
         let cleanedArtists = artists
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0 != unknownPlaceholder }
 
         var normalizedToOriginal: [String: String] = [:]
+        var order: [String] = []
         for artist in cleanedArtists {
             let normalized = normalizeArtistName(artist)
             if let existing = normalizedToOriginal[normalized] {
@@ -486,10 +488,11 @@ enum ArtistParser {
                 }
             } else {
                 normalizedToOriginal[normalized] = artist
+                order.append(normalized)
             }
         }
 
-        let uniqueArtists = Array(normalizedToOriginal.values)
+        let uniqueArtists = order.compactMap { normalizedToOriginal[$0] }
         return uniqueArtists.isEmpty ? [unknownPlaceholder] : uniqueArtists
     }
 }

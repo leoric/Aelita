@@ -59,7 +59,7 @@ struct CrescendoMetadataReader: MetadataReader {
     private func map(_ source: CrescendoMetadata, into metadata: inout TrackMetadata) async {
         // Core metadata
         metadata.title = source.title
-        metadata.artist = source.artist
+        metadata.artist = MetadataMapping.artist(fromRawTags: source.rawTags, fallback: source.artist)
         metadata.album = source.albumTitle
         metadata.composer = source.composer
         metadata.genre = source.genre

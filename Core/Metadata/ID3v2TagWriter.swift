@@ -365,7 +365,11 @@ enum ID3v2TagWriter {
 
     private static func apply(_ edit: TagEdit, to frames: inout [ID3v2Frame], version: UInt8) {
         setText("TIT2", edit.title, in: &frames, version: version)
-        setText("TPE1", edit.artist, in: &frames, version: version)
+        // v2.4 separates several values with NUL. v2.3 has no such list, so it keeps "A; B".
+        let artist = edit.artist.map {
+            MultiValueTag.split($0).joined(separator: version == 4 ? "\0" : "; ")
+        }
+        setText("TPE1", artist, in: &frames, version: version)
         setText("TALB", edit.album, in: &frames, version: version)
         setText("TPE2", edit.albumArtist, in: &frames, version: version)
         setText("TCOM", edit.composer, in: &frames, version: version)

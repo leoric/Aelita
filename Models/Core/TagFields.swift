@@ -47,7 +47,7 @@ extension TagEdit {
         }
 
         out.title = text(title, fields.title, empty: fallbackTitle)
-        out.artist = text(artist, fields.artist, empty: placeholders.artist)
+        out.artist = text(artist.map(MultiValueTag.normalized), fields.artist, empty: placeholders.artist)
         out.album = text(album, fields.album, empty: placeholders.album)
         out.composer = text(composer, fields.composer, empty: placeholders.composer)
         out.genre = text(genre, fields.genre, empty: placeholders.genre)

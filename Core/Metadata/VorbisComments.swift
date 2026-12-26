@@ -88,7 +88,7 @@ enum VorbisComments {
 
     static func apply(_ edit: TagEdit, to comments: inout [ID3v2Frame]) {
         set("TITLE", edit.title, in: &comments)
-        set("ARTIST", edit.artist, in: &comments)
+        set("ARTIST", values: edit.artist.map(MultiValueTag.split), in: &comments)
         set("ALBUM", edit.album, in: &comments)
         set("ALBUMARTIST", edit.albumArtist, in: &comments)
         set("COMPOSER", edit.composer, in: &comments)
@@ -109,12 +109,19 @@ enum VorbisComments {
     /// Replaces (or removes, for an empty string) a field and its aliases. `nil` leaves it
     /// alone. The new entry takes the position of the first old one.
     private static func set(_ field: String, _ value: String?, in comments: inout [ID3v2Frame]) {
-        guard let value else { return }
+        set(field, values: value.map { $0.isEmpty ? [] : [$0] }, in: &comments)
+    }
+
+    /// Like `set(_:_:in:)`, with one entry per value. No values removes the field.
+    private static func set(_ field: String, values: [String]?, in comments: inout [ID3v2Frame]) {
+        guard let values else { return }
         let names = keys(field)
         let firstIndex = comments.firstIndex { names.contains($0.id) }
         comments.removeAll { names.contains($0.id) }
-        guard !value.isEmpty else { return }
-        comments.insert(comment(field, value), at: min(firstIndex ?? comments.count, comments.count))
+        comments.insert(
+            contentsOf: values.map { comment(field, $0) },
+            at: min(firstIndex ?? comments.count, comments.count)
+        )
     }
 
     /// Writes number and total as two fields, splitting a legacy "3/12" number so that the

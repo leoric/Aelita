@@ -14,6 +14,11 @@ extension SharedState {
             ArtistParser.parse(value, unknownPlaceholder: Self.unknown, role: role)
         }
 
+        @Test("several artists keep their tag order")
+        func orderIsKept() {
+            #expect(parse("Delta; Alpha; Charlie; Bravo") == ["Delta", "Alpha", "Charlie", "Bravo"])
+        }
+
         // MARK: - normalizeArtistName
 
         @Test("normalisation lowercases, trims and collapses whitespace")

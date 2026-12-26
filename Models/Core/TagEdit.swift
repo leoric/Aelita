@@ -30,6 +30,28 @@ struct TagEdit: Equatable {
     }
 }
 
+/// Several values of one tag, held by the library and the editor as a single "A; B" string.
+/// ";" is one of `ArtistParser`'s high-confidence separators, so each value is listed on its own.
+enum MultiValueTag {
+    static func split(_ text: String) -> [String] {
+        text.components(separatedBy: ";")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    static func join(_ values: [String]) -> String {
+        values
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "; ")
+    }
+
+    /// The form a typed value takes after being written and read back.
+    static func normalized(_ text: String) -> String {
+        join(split(text))
+    }
+}
+
 /// What was changed by the last tag edit, kept in memory so it can be undone once.
 struct TagUndoState: Identifiable {
     struct Entry {

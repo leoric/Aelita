@@ -9,6 +9,15 @@ import AVFoundation
 import Foundation
 
 enum MetadataMapping {
+    /// Every ARTIST value of a multi-value tag (several ID3v2.4 TPE1 values or ARTIST
+    /// comments). `fallback`, the engine's single artist, is used otherwise.
+    static func artist(fromRawTags tags: [String: [String]], fallback: String?) -> String? {
+        let values = tags.first { $0.key.uppercased() == "ARTIST" }?.value ?? []
+        guard values.count > 1 else { return fallback }
+        let joined = MultiValueTag.join(values)
+        return joined.isEmpty ? fallback : joined
+    }
+
     /// Extracts a 4-digit year (1900-2099) from a date string, or nil if none is
     /// present. Returning nil (rather than "") lets callers assign the result
     /// straight to the optional `year` without an empty-string guard at each site.

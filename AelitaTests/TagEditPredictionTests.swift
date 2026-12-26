@@ -27,6 +27,17 @@ final class TagEditPredictionTests: XCTestCase {
         XCTAssertEqual(result.trackNumber, 3)
     }
 
+    func testMultipleArtistsAreNormalized() {
+        XCTAssertEqual(predict(TagEdit(artist: "A;B ; ")).artist, "A; B")
+        XCTAssertEqual(predict(TagEdit(artist: " ; ")).artist, "Unknown Artist")
+    }
+
+    func testAllRawArtistValuesAreRead() {
+        XCTAssertEqual(MetadataMapping.artist(fromRawTags: ["ARTIST": ["A", "B"]], fallback: "A"), "A; B")
+        XCTAssertEqual(MetadataMapping.artist(fromRawTags: ["ARTIST": ["A"]], fallback: "A"), "A")
+        XCTAssertNil(MetadataMapping.artist(fromRawTags: [:], fallback: nil))
+    }
+
     func testEmptyValueFallsBackToPlaceholder() {
         let result = predict(TagEdit(
             title: "", artist: "", album: "", albumArtist: "", composer: "", genre: "", year: ""
