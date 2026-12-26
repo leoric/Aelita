@@ -80,7 +80,7 @@ struct ArtworkAndLyricsTests {
 
     // MARK: Lyrics
 
-    private func lyrics(beside files: [String: Data]) async throws -> (lines: [String], source: LyricsSource) {
+    private func lyrics(beside files: [String: Data], preferred: LyricsSource? = nil) async throws -> (lines: [String], source: LyricsSource) {
         let library = try TestLibrary()
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("AelitaLyrics-\(UUID().uuidString)", isDirectory: true)
@@ -90,7 +90,7 @@ struct ArtworkAndLyricsTests {
             try data.write(to: directory.appendingPathComponent(name))
         }
         let track = Track(url: directory.appendingPathComponent("song.mp3"))
-        let loaded = try await LyricsLoader.loadLyrics(for: track, using: library.queue)
+        let loaded = try await LyricsLoader.loadLyrics(for: track, using: library.queue, preferred: preferred)
         return (loaded.lyrics.map(\.text), loaded.source)
     }
 
@@ -102,6 +102,19 @@ struct ArtworkAndLyricsTests {
         ])
         #expect(result.lines == ["one", "two"])
         #expect(result.source == .lrc)
+    }
+
+    @Test("a chosen source overrides the order, and falls back when it's missing")
+    func chosenSource() async throws {
+        let files = [
+            "song.lrc": Data("[00:01.00]one".utf8),
+            "song.srt": Data("1\n00:00:01,000 --> 00:00:02,000\nother\n".utf8)
+        ]
+        let chosen = try await lyrics(beside: files, preferred: .srt)
+        #expect(chosen.source == .srt)
+
+        let missing = try await lyrics(beside: files, preferred: .ttml)
+        #expect(missing.source == .lrc)
     }
 
     @Test("an SRT file is used when there is no LRC")

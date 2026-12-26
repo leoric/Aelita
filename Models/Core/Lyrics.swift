@@ -1,10 +1,22 @@
 import Foundation
 
+/// One timed word or syllable of a karaoke-style line.
+struct LyricWord: Codable, Equatable {
+    var text: String
+    let startTime: TimeInterval
+    let endTime: TimeInterval
+}
+
 struct LyricLine: Identifiable, Codable, Equatable {
     var id = UUID()
     let text: String
     /// Translation / transliteration shown on the second row. Nil for mono lyrics.
     var translation: String?
+    /// Word timing (TTML); joined, the words equal `text`. Nil for line timing.
+    var words: [LyricWord]?
+    /// Background vocals sung alongside the line (TTML).
+    var background: [LyricWord]?
+    var romanization: String?
     let startTime: TimeInterval // seconds
     var endTime: TimeInterval?  // seconds; nil for the last line
 

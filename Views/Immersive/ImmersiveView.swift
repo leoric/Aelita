@@ -33,6 +33,8 @@ private struct ImmersiveLayout {
     var controlsSpacing: CGFloat { 16 * scale }
     var controlsScale: CGFloat { min(scale, 2.0) }
     var lyricsFontSize: CGFloat { 20 * scale }
+    /// Wide lyrics grow with the window: about 48pt at 1440 points across.
+    let wideLyricsFontSize: CGFloat
     var cornerRadius: CGFloat { 12 * scale }
     var headerHorizontalPadding: CGFloat { 16 * scale }
     var headerVerticalPadding: CGFloat { 14 * scale }
@@ -61,6 +63,9 @@ struct ImmersiveView: View {
 
     @AppStorage(immersivePanelStateKey)
     private var panel: ImmersivePanel = .none
+    /// Lyrics across the whole window instead of beside the artwork.
+    @AppStorage("immersiveWideLyrics")
+    private var wideLyrics = false
     @State private var cachedArtwork: NSImage?
     @State private var currentTrackId: UUID?
     @State private var gradientColors: [Color] = []
@@ -95,6 +100,10 @@ struct ImmersiveView: View {
     private var effectivePanel: ImmersivePanel {
         if panel == .queue && !playbackManager.canShowCompactPlaybackQueue { return .none }
         return hasStation && panel == .lyrics ? .none : panel
+    }
+
+    private var showsWideLyrics: Bool {
+        wideLyrics && effectivePanel == .lyrics
     }
 
     private var controlsUseArtworkTint: Bool {
@@ -210,18 +219,66 @@ struct ImmersiveView: View {
     private func content(in geo: GeometryProxy) -> some View {
         let layout = makeLayout(for: geo.size)
 
-        return HStack(alignment: .center, spacing: layout.spacing) {
-            nowPlayingColumn(layout: layout)
+        return VStack(spacing: layout.columnSpacing) {
+            HStack(alignment: .center, spacing: layout.spacing) {
+                if !showsWideLyrics {
+                    nowPlayingColumn(layout: layout)
+                }
 
-            if effectivePanel != .none {
-                panelBox(layout: layout)
-                    .frame(width: layout.blockWidth, height: layout.blockHeight)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                // One panel view for both widths, so the lyrics aren't reloaded.
+                if effectivePanel != .none {
+                    panelBox(layout: layout)
+                        .frame(
+                            width: showsWideLyrics ? nil : layout.blockWidth,
+                            height: showsWideLyrics ? nil : layout.blockHeight
+                        )
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showsWideLyrics {
+                wideLyricsFooter(layout: layout)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(layout.padding)
         .animation(.easeInOut(duration: AnimationDuration.standardDuration), value: effectivePanel)
+        .animation(.easeInOut(duration: AnimationDuration.standardDuration), value: wideLyrics)
+    }
+
+    /// Track name and playback controls, which wide lyrics would otherwise hide.
+    private func wideLyricsFooter(layout: ImmersiveLayout) -> some View {
+        VStack(spacing: layout.titleSpacing * 2) {
+            Text([playbackManager.nowPlayingSource?.title, playbackManager.nowPlayingSource?.subtitle]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+                .joined(separator: " — "))
+                .font(.system(size: layout.artistFontSize))
+                .foregroundColor(adaptiveText.opacity(0.75))
+                .lineLimit(1)
+
+            playbackControls(layout: layout)
+                .frame(width: layout.blockWidth)
+        }
+    }
+
+    private func playbackControls(layout: ImmersiveLayout) -> some View {
+        VStack(spacing: layout.controlsSpacing) {
+            NowPlayingControlsView(
+                tint: artworkTint,
+                accent: controlColor,
+                transport: transportColor,
+                neutral: adaptiveText,
+                scale: layout.controlsScale
+            )
+            PlayerProgressBar(
+                accent: controlColor,
+                neutral: adaptiveText,
+                scale: layout.controlsScale,
+                compactStreamIndicator: true
+            )
+            .frame(height: 14 * layout.controlsScale)
+        }
     }
 
     private func makeLayout(for size: CGSize) -> ImmersiveLayout {
@@ -241,7 +298,8 @@ struct ImmersiveView: View {
             spacing: spacing,
             blockWidth: blockWidth,
             artSide: artSide,
-            blockHeight: blockHeight
+            blockHeight: blockHeight,
+            wideLyricsFontSize: max(32, min(size.width / 30, 80))
         )
     }
 
@@ -263,22 +321,7 @@ struct ImmersiveView: View {
             }
             .frame(maxWidth: layout.artSide)
 
-            VStack(spacing: layout.controlsSpacing) {
-                NowPlayingControlsView(
-                    tint: artworkTint,
-                    accent: controlColor,
-                    transport: transportColor,
-                    neutral: adaptiveText,
-                    scale: layout.controlsScale
-                )
-                PlayerProgressBar(
-                    accent: controlColor,
-                    neutral: adaptiveText,
-                    scale: layout.controlsScale,
-                    compactStreamIndicator: true
-                )
-                .frame(height: 14 * layout.controlsScale)
-            }
+            playbackControls(layout: layout)
             .frame(width: layout.artSide)
         }
         .frame(width: layout.blockWidth, height: layout.blockHeight)
@@ -341,7 +384,7 @@ struct ImmersiveView: View {
             )
         case .lyrics:
             TrackLyricsContent(
-                fontSize: layout.lyricsFontSize,
+                fontSize: showsWideLyrics ? layout.wideLyricsFontSize : layout.lyricsFontSize,
                 activeColor: adaptiveText,
                 inactiveColor: adaptiveText.opacity(0.55)
             )
@@ -407,6 +450,21 @@ struct ImmersiveView: View {
                     Image(Icons.customLyrics)
                 }
             )
+
+            if effectivePanel == .lyrics {
+                PanelToolbarButton(
+                    isActive: wideLyrics,
+                    isEnabled: true,
+                    activeTint: artworkTint,
+                    activeHelp: String(localized: "Show Lyrics Beside Artwork"),
+                    inactiveHelp: String(localized: "Show Wide Lyrics"),
+                    action: { wideLyrics.toggle() },
+                    label: {
+                        Image(systemName: "arrow.left.and.right")
+                            .font(.system(size: 13))
+                    }
+                )
+            }
 
             Divider()
                 .frame(height: 16)

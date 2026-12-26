@@ -63,9 +63,15 @@ struct TrackLyricsContent: View {
     @State private var currentLineIndex: Int = -1
     @State private var hasTimedLyrics: Bool = false
     @State private var isHoveringLyrics = false
+    @AppStorage("lyricsShowTranslation")
+    private var showTranslation = true
+    @State private var lyricsSource: LyricsSource = .none
+    @State private var availableSources: [LyricsSource] = []
     /// Right after a click-to-seek the engine can still report the old position, which
     /// would flash the previous line. The clock is ignored until this time.
     @State private var seekSettlesAt = Date.distantPast
+    /// Position within the current line, tracked only when it has word timing.
+    @State private var wordPlayhead: TimeInterval = 0
 
     /// 20 Hz local playhead. The published `currentTime` only ticks twice a second
     /// while lyrics are visible, which left the highlight visibly behind the vocal;
@@ -187,6 +193,8 @@ struct TrackLyricsContent: View {
                             fontSize: scaledFontSize,
                             translationFontSize: translationFontSize,
                             lineSpacing: 4 * lyricsTextSize.scale,
+                            playhead: currentLineIndex == index ? wordPlayhead : 0,
+                            showTranslation: showTranslation,
                             activeColor: activeColor,
                             inactiveColor: inactiveColor
                         ) {
@@ -210,6 +218,12 @@ struct TrackLyricsContent: View {
             .onChange(of: lyricLines.count) { _, _ in
                 // The active index is usually set in `apply` after the array lands;
                 // hop once so the first frame is already scrolled to the right line.
+                DispatchQueue.main.async {
+                    scrollToCurrentLine(proxy)
+                }
+            }
+            .onChange(of: fontSize) { _, _ in
+                // The host resized the text (wide lyrics), so re-center after layout.
                 DispatchQueue.main.async {
                     scrollToCurrentLine(proxy)
                 }
@@ -243,6 +257,7 @@ struct TrackLyricsContent: View {
         seekSettlesAt = Date().addingTimeInterval(0.3)
         playbackManager.seekTo(time: max(0, lyricLines[index].startTime))
         currentLineIndex = index
+        wordPlayhead = lyricLines[index].startTime
     }
 
     private func scrollToCurrentLine(_ proxy: ScrollViewProxy) {
@@ -257,6 +272,9 @@ struct TrackLyricsContent: View {
     /// Mini Player, Immersive mode) follows the same zoom level.
     private var zoomControls: some View {
         HStack(spacing: 4) {
+            sourceButton
+            translationButton
+
             zoomButton(
                 to: lyricsTextSize.smaller,
                 help: String(localized: "Make Lyrics Smaller"),
@@ -272,6 +290,67 @@ struct TrackLyricsContent: View {
         .padding(6)
         .floatingControlClusterBackground()
         .padding(12)
+    }
+
+    /// Names the source in use; clicking moves to the next one when there are several.
+    @ViewBuilder private var sourceButton: some View {
+        if availableSources.contains(lyricsSource) {
+            let help = String(localized: "Lyrics source: \(sourceName(lyricsSource))")
+            PanelToolbarButton(
+                isActive: false,
+                isEnabled: availableSources.count > 1,
+                activeTint: activeColor,
+                activeHelp: help,
+                inactiveHelp: help,
+                action: switchSource,
+                label: {
+                    Text(verbatim: sourceName(lyricsSource))
+                        .font(.system(size: 8, weight: .bold))
+                }
+            )
+        }
+    }
+
+    @ViewBuilder private var translationButton: some View {
+        if lyricLines.contains(where: { $0.translation?.isEmpty == false }) {
+            PanelToolbarButton(
+                isActive: showTranslation,
+                isEnabled: true,
+                activeTint: .accentColor,
+                activeHelp: String(localized: "Hide Translation"),
+                inactiveHelp: String(localized: "Show Translation"),
+                action: { showTranslation.toggle() },
+                label: {
+                    Image(systemName: "character.bubble")
+                        .font(.system(size: 12))
+                }
+            )
+        }
+    }
+
+    /// Short enough for the round button. "TAG" is lyrics stored with the track.
+    private func sourceName(_ source: LyricsSource) -> String {
+        switch source {
+        case .ttml: return "TTML"
+        case .lrc: return "LRC"
+        case .srt: return "SRT"
+        case .embedded: return "TAG"
+        case .online, .none: return ""
+        }
+    }
+
+    private func switchSource() {
+        guard let track = currentTrack,
+              let index = availableSources.firstIndex(of: lyricsSource) else { return }
+        let next = availableSources[(index + 1) % availableSources.count]
+        Task {
+            await LyricsStore.shared.select(
+                next,
+                for: track,
+                using: libraryManager.databaseManager.dbQueue,
+                databaseManager: libraryManager.databaseManager
+            )
+        }
     }
 
     /// A zoom step button; disabled once there's no further size in its direction.
@@ -348,6 +427,8 @@ struct TrackLyricsContent: View {
     private func apply(_ lyrics: LyricsStore.Lyrics) {
         lyricLines = lyrics.lines
         hasTimedLyrics = lyrics.hasTimed
+        lyricsSource = lyrics.source
+        availableSources = lyrics.sources
         isLoading = false
         fetchFailed = false
         currentLineIndex = -1
@@ -366,6 +447,11 @@ struct TrackLyricsContent: View {
         let newIndex = lastLineIndex(at: time)
         if newIndex != currentLineIndex {
             currentLineIndex = newIndex
+        }
+        // Updated only for word-timed lines, so other lyrics don't redraw on every tick.
+        if lyricLines.indices.contains(newIndex),
+           lyricLines[newIndex].words != nil || lyricLines[newIndex].background != nil {
+            wordPlayhead = time
         }
     }
 
@@ -397,6 +483,8 @@ private struct LyricLineRow: View {
     let fontSize: CGFloat
     let translationFontSize: CGFloat
     let lineSpacing: CGFloat
+    let playhead: TimeInterval
+    let showTranslation: Bool
     let activeColor: Color
     let inactiveColor: Color
     let onSeek: () -> Void
@@ -412,10 +500,36 @@ private struct LyricLineRow: View {
     }
 
     private var accessibilityText: String {
-        guard let translation = line.translation, !translation.isEmpty else {
-            return line.text
+        [line.text, line.background?.map(\.text).joined(), showTranslation ? line.translation : nil]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    /// Colors each word by how much of it has been sung.
+    private func karaoke(_ words: [LyricWord]) -> AttributedString {
+        words.reduce(into: AttributedString()) { result, word in
+            var part = AttributedString(word.text)
+            let duration = word.endTime - word.startTime
+            let opacity: Double
+            if playhead >= word.endTime {
+                opacity = 1
+            } else if playhead < word.startTime || duration <= 0 {
+                opacity = 0.4
+            } else {
+                opacity = 0.55 + 0.45 * (playhead - word.startTime) / duration
+            }
+            part.foregroundColor = activeColor.opacity(opacity)
+            result += part
         }
-        return "\(line.text), \(translation)"
+    }
+
+    /// The line's text in its sung state: word by word when the timing allows.
+    private var activeText: Text {
+        if isActive, let words = line.words {
+            return Text(karaoke(words))
+        }
+        return Text(displayText)
     }
 
     var body: some View {
@@ -453,7 +567,7 @@ private struct LyricLineRow: View {
                     .opacity(isActive ? 0.0 : 1.0)
                     .accessibilityHidden(true)
 
-                Text(displayText)
+                activeText
                     .font(.system(size: fontSize, weight: .bold))
                     .foregroundColor(activeColor)
                     .opacity(isActive ? 1.0 : 0.0)
@@ -461,7 +575,21 @@ private struct LyricLineRow: View {
                     .allowsHitTesting(false)
             }
 
-            if let translation = line.translation, !translation.isEmpty {
+            if let background = line.background {
+                Text(isActive ? karaoke(background) : AttributedString(background.map(\.text).joined()))
+                    .font(.system(size: translationFontSize))
+                    .foregroundColor(inactiveColor)
+                    .allowsHitTesting(false)
+            }
+
+            if let romanization = line.romanization {
+                Text(romanization)
+                    .font(.system(size: translationFontSize))
+                    .foregroundColor(isActive ? activeColor.opacity(0.85) : inactiveColor)
+                    .allowsHitTesting(false)
+            }
+
+            if showTranslation, let translation = line.translation, !translation.isEmpty {
                 Text(translation)
                     .font(.system(size: translationFontSize))
                     .foregroundColor(isActive ? activeColor.opacity(0.85) : inactiveColor)

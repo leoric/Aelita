@@ -7,31 +7,29 @@ enum LyricsLoader {
     ///   - track: The track to load lyrics for
     ///   - dbQueue: Database queue for fetching embedded lyrics
     ///   - databaseManager: Database manager for online lyrics storage (optional)
+    ///   - preferred: A source chosen by the user, used if it still yields lyrics
     /// - Returns: Tuple containing parsed lyrics lines and source type
     static func loadLyrics(
         for track: Track,
         using dbQueue: DatabaseQueue,
-        databaseManager: DatabaseManager? = nil
+        databaseManager: DatabaseManager? = nil,
+        preferred: LyricsSource? = nil
     ) async throws -> (lyrics: [LyricLine], source: LyricsSource, fullTrack: FullTrack?) {
         var lines: [LyricLine]?
         var source: LyricsSource = .none
         
-        // 1. External LRC/SRT files
-        if let external = try? loadExternalLyrics(for: track) {
-            lines = external.lyrics
-            source = external.source
-        }
-        
-        // 2. Embedded lyrics from database
         let fullTrack = try? await track.fullTrack(using: dbQueue)
-        if lines == nil,
-           let fullTrack = fullTrack,
-           let embeddedText = fullTrack.extendedMetadata?.lyrics,
-           !embeddedText.isEmpty {
-            lines = parseAnyLyrics(embeddedText)
-            source = .embedded
+
+        // The chosen source first, then local files, then lyrics stored with the track.
+        let order = (preferred.map { [$0] } ?? []) + LyricsSource.local
+        for candidate in order {
+            if let found = localLyrics(candidate, for: track, fullTrack: fullTrack) {
+                lines = found
+                source = candidate
+                break
+            }
         }
-        
+
         // 3. Online lyrics
         if lines == nil,
            let fullTrack = fullTrack,
@@ -47,40 +45,47 @@ enum LyricsLoader {
         return (lines ?? [], source, fullTrack)
     }
     
-    // MARK: - External files
-    
-    private static func loadExternalLyrics(for track: Track) throws -> (lyrics: [LyricLine], source: LyricsSource)? {
-        let baseURL = track.url.deletingPathExtension()
-        
-        // LRC
-        let lrcURL = baseURL.appendingPathExtension("lrc")
-        if FileManager.default.fileExists(atPath: lrcURL.path),
-           let content = loadFileWithEncodingDetection(lrcURL),
-           !content.isEmpty {
-            let parsed = LyricLine.parseLRC(from: content)
-            if !parsed.isEmpty {
-                return (parsed, .lrc)
-            }
-        }
-        
-        // SRT
-        let srtURL = baseURL.appendingPathExtension("srt")
-        if FileManager.default.fileExists(atPath: srtURL.path),
-           let content = loadFileWithEncodingDetection(srtURL),
-           !content.isEmpty {
-            let parsed = LyricLine.parseSRT(from: content)
-            if !parsed.isEmpty {
-                return (parsed, .srt)
-            }
-        }
-        
-        return nil
+    // MARK: - Local sources
+
+    /// The local sources that yield lyrics for a track, in order of preference.
+    static func localSources(for track: Track, fullTrack: FullTrack?) -> [LyricsSource] {
+        LyricsSource.local.filter { localLyrics($0, for: track, fullTrack: fullTrack) != nil }
     }
-    
+
+    /// The lines from one local source, or nil when it has none.
+    private static func localLyrics(_ source: LyricsSource, for track: Track, fullTrack: FullTrack?) -> [LyricLine]? {
+        let fileExtension: String
+        let parse: (String) -> [LyricLine]
+
+        switch source {
+        case .ttml: (fileExtension, parse) = ("ttml", TTMLParser.parse)
+        case .lrc: (fileExtension, parse) = ("lrc", { LyricLine.parseLRC(from: $0) })
+        case .srt: (fileExtension, parse) = ("srt", { LyricLine.parseSRT(from: $0) })
+        case .embedded:
+            guard let text = fullTrack?.extendedMetadata?.lyrics, !text.isEmpty else { return nil }
+            return parseAnyLyrics(text)
+        case .online, .none:
+            return nil
+        }
+
+        let url = track.url.deletingPathExtension().appendingPathExtension(fileExtension)
+        guard FileManager.default.fileExists(atPath: url.path),
+              let content = loadFileWithEncodingDetection(url),
+              !content.isEmpty else {
+            return nil
+        }
+        let parsed = parse(content)
+        return parsed.isEmpty ? nil : parsed
+    }
+
     // MARK: - Helpers
 
     /// Try to parse as LRC first, then fallback to plain text lines
     private static func parseAnyLyrics(_ raw: String) -> [LyricLine] {
+        if TTMLParser.isTTML(raw) {
+            return TTMLParser.parse(raw)
+        }
+
         // Attempt LRC parsing (covers embedded/online that already have timestamps)
         let lrcResult = LyricLine.parseLRC(from: raw)
         if !lrcResult.isEmpty {
@@ -159,9 +164,13 @@ enum LyricsLoader {
 }
 
 enum LyricsSource {
+    case ttml
     case lrc
     case srt
     case embedded
     case online
     case none
+
+    /// Sources read from this Mac, best first: TTML carries the most detail.
+    static let local: [LyricsSource] = [.ttml, .lrc, .srt, .embedded]
 }

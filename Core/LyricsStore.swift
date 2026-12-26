@@ -13,6 +13,9 @@ final class LyricsStore: ObservableObject {
         let trackId: UUID
         let lines: [LyricLine]
         let hasTimed: Bool
+        /// Where these lines came from, and the local sources that could be used.
+        var source: LyricsSource = .none
+        var sources: [LyricsSource] = []
     }
 
     private struct LoadResult {
@@ -25,10 +28,23 @@ final class LyricsStore: ObservableObject {
     private var inFlight: [UUID: (id: UUID, task: Task<LoadResult, Error>)] = [:]
     private var timedUpgradeTask: Task<Void, Never>?
     private var timedUpgradeAttempted = false
+    /// Sources picked by the user, kept until the app quits.
+    private var chosenSources: [UUID: LyricsSource] = [:]
 
     func cachedLyrics(for trackId: UUID) -> Lyrics? {
         guard let cached, cached.trackId == trackId else { return nil }
         return cached
+    }
+
+    /// Switches a track to another source; every lyrics view follows through `cached`.
+    func select(
+        _ source: LyricsSource,
+        for track: Track,
+        using dbQueue: DatabaseQueue,
+        databaseManager: DatabaseManager?
+    ) async {
+        chosenSources[track.id] = source
+        _ = try? await lyrics(for: track, using: dbQueue, databaseManager: databaseManager, forceReload: true)
     }
 
     func lyrics(
@@ -58,13 +74,21 @@ final class LyricsStore: ObservableObject {
             timedUpgradeAttempted = false
         }
         let requestId = UUID()
+        let preferred = chosenSources[trackId]
         let task = Task { () throws -> LoadResult in
             let result = try await LyricsLoader.loadLyrics(
                 for: track,
                 using: dbQueue,
-                databaseManager: databaseManager
+                databaseManager: databaseManager,
+                preferred: preferred
             )
-            let lyrics = Lyrics(trackId: trackId, lines: result.lyrics, hasTimed: result.lyrics.hasTimedLyrics)
+            let lyrics = Lyrics(
+                trackId: trackId,
+                lines: result.lyrics,
+                hasTimed: result.lyrics.hasTimedLyrics,
+                source: result.source,
+                sources: LyricsLoader.localSources(for: track, fullTrack: result.fullTrack)
+            )
             return LoadResult(lyrics: lyrics, source: result.source, fullTrack: result.fullTrack)
         }
         inFlight[trackId] = (requestId, task)
@@ -77,6 +101,10 @@ final class LyricsStore: ObservableObject {
         let result = try await task.value
         guard inFlight[trackId]?.id == requestId else { throw CancellationError() }
         if case .online = result.source, !result.lyrics.hasTimed {
+            timedUpgradeAttempted = true
+        }
+        // Don't replace lyrics the user picked with an online upgrade.
+        if preferred != nil {
             timedUpgradeAttempted = true
         }
         cached = result.lyrics
@@ -117,7 +145,7 @@ final class LyricsStore: ObservableObject {
 
             let lines = LyricLine.parseLRC(from: onlineText)
             guard cached?.trackId == trackId else { return }
-            cached = Lyrics(trackId: trackId, lines: lines, hasTimed: true)
+            cached = Lyrics(trackId: trackId, lines: lines, hasTimed: true, source: .online)
         }
     }
 }
