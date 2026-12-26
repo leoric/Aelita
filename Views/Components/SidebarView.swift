@@ -10,6 +10,8 @@ struct SidebarView<Item: SidebarItem>: View {
     let trailingContent: ((Item) -> AnyView)?
     /// Replaces a row's icon when it returns a view.
     var leadingContent: ((Item) -> AnyView?)?
+    /// Scrolls the list to this row when it changes.
+    var scrollTargetID: UUID?
 
     // Header configuration
     let headerTitle: String?
@@ -66,7 +68,8 @@ struct SidebarView<Item: SidebarItem>: View {
             trailingContent: trailingContent,
             reorderableFromIndex: reorderableFromIndex,
             onReorder: onReorder,
-            leadingContent: leadingContent
+            leadingContent: leadingContent,
+            scrollTargetID: scrollTargetID
         )
     }
 }
@@ -82,7 +85,8 @@ extension SidebarView where Item == LibrarySidebarItem {
         showAllItem: Bool = true,
         onItemTap: @escaping (LibrarySidebarItem) -> Void,
         contextMenuItems: ((LibrarySidebarItem) -> [ContextMenuItem])? = nil,
-        leadingContent: ((LibrarySidebarItem) -> AnyView?)? = nil
+        leadingContent: ((LibrarySidebarItem) -> AnyView?)? = nil,
+        scrollTargetID: UUID? = nil
     ) {
         // Create items list
         var items: [LibrarySidebarItem] = []
@@ -117,5 +121,6 @@ extension SidebarView where Item == LibrarySidebarItem {
             trailingContent: nil
         )
         self.leadingContent = leadingContent
+        self.scrollTargetID = scrollTargetID
     }
 }

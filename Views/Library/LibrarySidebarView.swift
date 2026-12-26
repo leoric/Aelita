@@ -14,6 +14,7 @@ struct LibrarySidebarView: View {
     @State private var sortCache: SortCache?
     @State private var artworkIndex = LibrarySidebarArtworkIndex()
     @State private var artworkGeneration = 0
+    @State private var scrollTargetID: UUID?
 
     private struct SortCache {
         let input: [LibraryFilterItem]
@@ -46,7 +47,8 @@ struct LibrarySidebarView: View {
                 },
                 leadingContent: { item in
                     artworkContent(for: item)
-                }
+                },
+                scrollTargetID: scrollTargetID
             )
         }
         .task(id: "\(selectedFilterType.rawValue)-\(artworkGeneration)") {
@@ -61,6 +63,11 @@ struct LibrarySidebarView: View {
             // Then initialize selection after items are available
             DispatchQueue.main.async {
                initializeSelection()
+            }
+        }
+        .onChange(of: selectedFilterItem) { _, item in
+            if let item {
+                SavedLibrarySelection.save(item)
             }
         }
         .onChange(of: searchText) {
@@ -203,8 +210,8 @@ struct LibrarySidebarView: View {
                 let allItem = LibraryFilterItem.allItem(for: selectedFilterType, totalCount: libraryManager.searchResults.count)
                 selectedFilterItem = allItem
             } else if !filteredItems.isEmpty {
-                // Not in search mode, select the first available item
-                selectedFilterItem = filteredItems.first
+                // Not in search mode, restore the last selection or take the first item
+                selectedFilterItem = SavedLibrarySelection.match(in: filteredItems) ?? filteredItems.first
             }
         } else if let current = selectedFilterItem, !current.isAllItem,
                   let matching = filteredItems.first(where: { $0.name == current.name && $0.albumId == current.albumId }) {
@@ -221,6 +228,8 @@ struct LibrarySidebarView: View {
                 selectedSidebarItem = LibrarySidebarItem(filterItem: filterItem)
             }
         }
+
+        scrollTargetID = selectedSidebarItem?.id
     }
 
     private func handleItemSelection(_ item: LibrarySidebarItem) {
@@ -259,13 +268,23 @@ struct LibrarySidebarView: View {
                 return
             }
 
-            if filteredItems.contains(where: { $0.name == current.name && $0.albumId == current.albumId }) {
+            if let match = filteredItems.first(where: { $0.name == current.name && $0.albumId == current.albumId }) {
+                // A rebuilt list has new row ids, so move the highlight onto the new row.
+                if selectedSidebarItem?.id != match.id {
+                    selectedSidebarItem = LibrarySidebarItem(filterItem: match)
+                }
                 return
             }
         }
 
-        selectedFilterItem = filteredItems.first
-        selectedSidebarItem = filteredItems.first.map { LibrarySidebarItem(filterItem: $0) }
+        // With nothing selected yet, this is the first load since launch.
+        let restored = selectedFilterItem == nil ? SavedLibrarySelection.match(in: filteredItems) : nil
+        let item = restored ?? filteredItems.first
+        selectedFilterItem = item
+        selectedSidebarItem = item.map { LibrarySidebarItem(filterItem: $0) }
+        if let restored {
+            scrollTargetID = restored.id
+        }
     }
 
     private func handleFilterTypeChange(_ newType: LibraryFilterType) {

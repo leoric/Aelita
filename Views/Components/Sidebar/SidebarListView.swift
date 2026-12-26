@@ -10,6 +10,8 @@ struct SidebarListView<Item: SidebarItem>: View {
     let trailingContent: ((Item) -> AnyView)?
     /// Replaces a row's icon when it returns a view.
     let leadingContent: ((Item) -> AnyView?)?
+    /// Scrolls the list to this row when it changes.
+    let scrollTargetID: UUID?
 
     // Header configuration
     let headerTitle: String?
@@ -41,7 +43,8 @@ struct SidebarListView<Item: SidebarItem>: View {
         trailingContent: ((Item) -> AnyView)? = nil,
         reorderableFromIndex: Int? = nil,
         onReorder: (([Item]) -> Void)? = nil,
-        leadingContent: ((Item) -> AnyView?)? = nil
+        leadingContent: ((Item) -> AnyView?)? = nil,
+        scrollTargetID: UUID? = nil
     ) {
         self.items = items
         self._selectedItem = selectedItem
@@ -56,6 +59,7 @@ struct SidebarListView<Item: SidebarItem>: View {
         self.reorderableFromIndex = reorderableFromIndex
         self.onReorder = onReorder
         self.leadingContent = leadingContent
+        self.scrollTargetID = scrollTargetID
     }
 
     var body: some View {
@@ -94,86 +98,95 @@ struct SidebarListView<Item: SidebarItem>: View {
     // MARK: - Items List
 
     private var itemsList: some View {
-        ScrollView(.vertical) {
-            LazyVStack(spacing: 1) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    let isDraggable = isItemDraggable(at: index)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 1) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        let isDraggable = isItemDraggable(at: index)
 
-                    SidebarItemRow(
-                        item: item,
-                        isSelected: selectedItem?.id == item.id,
-                        isHovered: hoveredItemID == item.id,
-                        showIcon: showIcon,
-                        iconColor: iconColor,
-                        trailingContent: trailingContent,
-                        onTap: {
-                            handleItemTap(item)
-                        },
-                        onHover: { isHovered in
-                            hoveredItemID = isHovered ? item.id : nil
-                        },
-                        leadingContent: leadingContent
-                    )
-                    .overlay(alignment: .top) {
-                        if dropTargetItemID == item.id && draggedItemID != item.id && isDraggable {
-                            Rectangle()
-                                .fill(Color.accentColor)
-                                .frame(height: 2)
-                                .padding(.horizontal, 8)
-                        }
-                    }
-                    .if(isDraggable) { view in
-                        view.onDrag {
-                            draggedItemID = item.id
-                            return NSItemProvider(object: item.id.uuidString as NSString)
-                        }
-                        .onDrop(
-                            of: [.text],
-                            delegate: SidebarReorderDropDelegate(
-                                targetItem: item,
-                                targetIndex: index,
-                                items: items,
-                                reorderableFromIndex: reorderableFromIndex ?? 0,
-                                draggedItemID: $draggedItemID,
-                                dropTargetItemID: $dropTargetItemID,
-                                onReorder: onReorder ?? { _ in }
-                            )
+                        SidebarItemRow(
+                            item: item,
+                            isSelected: selectedItem?.id == item.id,
+                            isHovered: hoveredItemID == item.id,
+                            showIcon: showIcon,
+                            iconColor: iconColor,
+                            trailingContent: trailingContent,
+                            onTap: {
+                                handleItemTap(item)
+                            },
+                            onHover: { isHovered in
+                                hoveredItemID = isHovered ? item.id : nil
+                            },
+                            leadingContent: leadingContent
                         )
-                    }
-                    .contextMenu {
-                        if let menuItems = contextMenuItems?(item) {
-                            ForEach(Array(menuItems.enumerated()), id: \.offset) { _, menuItem in
-                                contextMenuItem(menuItem)
+                        .overlay(alignment: .top) {
+                            if dropTargetItemID == item.id && draggedItemID != item.id && isDraggable {
+                                Rectangle()
+                                    .fill(Color.accentColor)
+                                    .frame(height: 2)
+                                    .padding(.horizontal, 8)
+                            }
+                        }
+                        .if(isDraggable) { view in
+                            view.onDrag {
+                                draggedItemID = item.id
+                                return NSItemProvider(object: item.id.uuidString as NSString)
+                            }
+                            .onDrop(
+                                of: [.text],
+                                delegate: SidebarReorderDropDelegate(
+                                    targetItem: item,
+                                    targetIndex: index,
+                                    items: items,
+                                    reorderableFromIndex: reorderableFromIndex ?? 0,
+                                    draggedItemID: $draggedItemID,
+                                    dropTargetItemID: $dropTargetItemID,
+                                    onReorder: onReorder ?? { _ in }
+                                )
+                            )
+                        }
+                        .contextMenu {
+                            if let menuItems = contextMenuItems?(item) {
+                                ForEach(Array(menuItems.enumerated()), id: \.offset) { _, menuItem in
+                                    contextMenuItem(menuItem)
+                                }
                             }
                         }
                     }
-                }
 
-                if isReorderingEnabled {
-                    // Drop zone for moving an item to the very bottom (dropping onto the last row
-                    // only inserts above it).
-                    Color.clear
-                        .frame(height: 24)
-                        .contentShape(Rectangle())
-                        .onDrop(
-                            of: [.text],
-                            delegate: SidebarEndDropDelegate(
-                                items: items,
-                                reorderableFromIndex: reorderableFromIndex ?? 0,
-                                draggedItemID: $draggedItemID,
-                                dropTargetItemID: $dropTargetItemID,
-                                onReorder: onReorder ?? { _ in }
+                    if isReorderingEnabled {
+                        // Drop zone for moving an item to the very bottom (dropping onto the last row
+                        // only inserts above it).
+                        Color.clear
+                            .frame(height: 24)
+                            .contentShape(Rectangle())
+                            .onDrop(
+                                of: [.text],
+                                delegate: SidebarEndDropDelegate(
+                                    items: items,
+                                    reorderableFromIndex: reorderableFromIndex ?? 0,
+                                    draggedItemID: $draggedItemID,
+                                    dropTargetItemID: $dropTargetItemID,
+                                    onReorder: onReorder ?? { _ in }
+                                )
                             )
-                        )
+                    }
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 4)
+            }
+            .onAppear {
+                // Clear leftover drag state so a stale indicator can't leak in from another sidebar.
+                draggedItemID = nil
+                dropTargetItemID = nil
+            }
+            .onChange(of: scrollTargetID, initial: true) { _, target in
+                guard let target else { return }
+                // Wait a turn so the rows exist before scrolling to one.
+                DispatchQueue.main.async {
+                    proxy.scrollTo(target, anchor: .center)
                 }
             }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-        }
-        .onAppear {
-            // Clear leftover drag state so a stale indicator can't leak in from another sidebar.
-            draggedItemID = nil
-            dropTargetItemID = nil
         }
     }
 
