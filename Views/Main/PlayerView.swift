@@ -190,9 +190,9 @@ struct PlayerView: View {
 
     private var rightSection: some View {
         HStack(spacing: 12) {
-            lyricsButton
-            volumeControl
             followPlaybackButton
+            volumeControl
+            lyricsButton
             queueButton
             miniPlayerButton
             immersiveButton
