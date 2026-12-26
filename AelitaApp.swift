@@ -51,6 +51,9 @@ struct AelitaApp: App {
     @AppStorage("internetRadioEnabled")
     private var internetRadioEnabled = true
 
+    @AppStorage("selectionFollowsPlayback")
+    private var selectionFollowsPlayback = false
+
     @State private var menuUpdateTrigger = UUID()
     @Environment(\.openWindow)
     private var openWindow
@@ -365,6 +368,11 @@ extension AelitaApp {
             
             Divider()
             
+            selectPlayingTrackMenuItem()
+            selectionFollowsPlaybackToggle()
+            
+            Divider()
+            
             navigationMenuItems()
             
             Divider()
@@ -426,6 +434,45 @@ extension AelitaApp {
         .id(menuUpdateTrigger)
     }
     
+    private func selectPlayingTrackMenuItem() -> some View {
+        Button {
+            NotificationCenter.default.post(name: .selectPlayingTrack, object: nil)
+        } label: {
+            Text("Select Playing Track")
+        }
+        .keyboardShortcut("g", modifiers: .command)
+        .disabled(appCoordinator.playbackManager.currentTrack == nil)
+        .id(menuUpdateTrigger)
+    }
+
+    private func selectionFollowsPlaybackToggle() -> some View {
+        Toggle(isOn: Binding(
+            get: { selectionFollowsPlayback },
+            set: { enabled in
+                if !typeIntoFocusedText() {
+                    selectionFollowsPlayback = enabled
+                }
+            }
+        )) {
+            Text("Selection Follows Playback")
+        }
+        .keyboardShortcut("f", modifiers: .option)
+    }
+
+    /// A menu shortcut wins over typing, and Option+letter types a character on many
+    /// keyboard layouts. While text is being edited, type it instead of running the command.
+    private func typeIntoFocusedText() -> Bool {
+        guard let event = NSApp.currentEvent,
+              event.type == .keyDown,
+              event.modifierFlags.contains(.option),
+              let characters = event.characters,
+              let textView = NSApp.keyWindow?.firstResponder as? NSTextView
+        else { return false }
+
+        textView.insertText(characters, replacementRange: textView.selectedRange())
+        return true
+    }
+
     @ViewBuilder
     private func navigationMenuItems() -> some View {
         nextMenuItem()

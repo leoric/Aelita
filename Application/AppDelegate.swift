@@ -10,6 +10,7 @@ import Sparkle
 
 class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     internal var updaterController: SPUStandardUpdaterController?
+    private var letterKeyMonitor: Any?
     
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
@@ -111,7 +112,39 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         WindowManager.shared.playbackWindowVisibilityDidChange()
     }
     
+    /// Handles letter keys before the focused view sees them. Lists and tables are AppKit
+    /// table views, whose type-to-select would otherwise jump around on letters, and would
+    /// take Option+F before the menu does. Typing in text fields is left alone.
+    private func installLetterKeyMonitor() {
+        letterKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            let responder = NSApp.keyWindow?.firstResponder
+            guard !(responder is NSText),
+                  modifiers.isDisjoint(with: [.command, .control]),
+                  let key = event.charactersIgnoringModifiers?.lowercased()
+            else { return event }
+
+            // Option+F: toggle "Selection follows playback".
+            if modifiers == .option, key == "f" {
+                if !event.isARepeat {
+                    let defaults = UserDefaults.standard
+                    let enabled = defaults.bool(forKey: "selectionFollowsPlayback")
+                    defaults.set(!enabled, forKey: "selectionFollowsPlayback")
+                }
+                return nil
+            }
+
+            // No type-to-select on letters.
+            if responder is NSTableView, key.first?.isLetter == true {
+                return nil
+            }
+            return event
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installLetterKeyMonitor()
+
         // Initialize logging system explicitly
         // This ensures the singleton is created and log rotation happens
         _ = Logger.shared  // Force initialization

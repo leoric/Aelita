@@ -205,12 +205,13 @@ struct TrackTableView: View {
             .onReceive(NotificationCenter.default.publisher(for: .tracksRemovedFromLibrary)) { notification in
                 handleTracksRemoved(notification)
             }
-            .onChange(of: playbackManager.currentTrack?.id) {
-                followPlayback()
-            }
-            .onChange(of: selectionFollowsPlayback) { _, enabled in
-                if enabled { followPlayback() }
-            }
+            .modifier(FollowPlaybackTriggers(
+                currentTrackID: playbackManager.currentTrack?.id,
+                isEnabled: selectionFollowsPlayback,
+                rowCount: sortedTracks.count,
+                follow: followPlayback,
+                rowsArrived: completePendingReveal
+            ))
             .onReceive(NotificationCenter.default.publisher(for: .trackPlayCountUpdated)) { notification in
                 handleTrackPlayStatsUpdated(notification)
             }
@@ -1067,15 +1068,30 @@ private extension TrackTableView {
     }
 
     /// "Selection follows playback": select the playing track when it is in this view.
-    private func followPlayback() {
-        guard selectionFollowsPlayback,
-              let match = sortedTracks.first(where: { isCurrentTrack($0) }),
-              selection != [match.id]
+    /// `once` is the explicit one-off action: it works with the setting off, and scrolls to
+    /// the row even when it is already selected.
+    private func followPlayback(once: Bool) {
+        guard once || selectionFollowsPlayback,
+              let match = sortedTracks.first(where: { isCurrentTrack($0) })
         else { return }
 
-        selectionChangeIsFromPlayback = true
-        selection = [match.id]
+        if selection != [match.id] {
+            selectionChangeIsFromPlayback = true
+            selection = [match.id]
+        } else if !once {
+            return
+        }
         scrollToSelectionToken += 1
+    }
+
+    /// Selects the playing track if this table was just opened to show it.
+    private func completePendingReveal() {
+        guard let playlistID, playlistManager.pendingRevealPlaylistID == playlistID else { return }
+        playlistManager.pendingRevealPlaylistID = nil
+        // Let the new table lay out first, so that it can be scrolled.
+        DispatchQueue.main.async {
+            followPlayback(once: true)
+        }
     }
 
     func isCurrentTrack(_ track: Track) -> Bool {
@@ -1098,6 +1114,33 @@ private extension TrackTableView {
     func displayedRating(_ track: Track) -> Int? {
         guard let trackId = track.trackId, let rating = trackRatings[trackId] else { return track.rating }
         return rating > 0 ? rating : nil
+    }
+}
+
+// MARK: - Follow Playback
+
+/// Everything that makes a table select the playing track.
+private struct FollowPlaybackTriggers: ViewModifier {
+    let currentTrackID: UUID?
+    let isEnabled: Bool
+    let rowCount: Int
+    let follow: (_ once: Bool) -> Void
+    let rowsArrived: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: currentTrackID) {
+                follow(false)
+            }
+            .onChange(of: isEnabled) { _, enabled in
+                if enabled { follow(false) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .selectPlayingTrack)) { _ in
+                follow(true)
+            }
+            .onChange(of: rowCount, initial: true) { _, count in
+                if count > 0 { rowsArrived() }
+            }
     }
 }
 

@@ -431,7 +431,12 @@ struct PlayerView: View {
 
     private var followPlaybackButton: some View {
         Button(action: {
-            selectionFollowsPlayback.toggle()
+            // Cmd+click follows once and leaves the setting as it is.
+            if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+                NotificationCenter.default.post(name: .selectPlayingTrack, object: nil)
+            } else {
+                selectionFollowsPlayback.toggle()
+            }
         }, label: {
             Image(systemName: Icons.followPlayback)
                 .font(.system(size: 16))

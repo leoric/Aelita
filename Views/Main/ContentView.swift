@@ -445,6 +445,10 @@ struct ContentView: View {
             .onChange(of: selectionFollowsPlayback) { _, enabled in
                 if enabled { showPlayingTrackInOpenTrackInfo() }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .selectPlayingTrack)) { _ in
+                showPlayingTrackInOpenTrackInfo()
+                revealPlayingPlaylist()
+            }
             .frame(height: 110)
             .background(.windowBackground)
             .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: -4)
@@ -584,13 +588,43 @@ struct ContentView: View {
         }
     }
 
-    /// Turning "Selection follows playback" on moves an open Track Info panel to the playing
-    /// track. A table's selection change can't be relied on for this: the visible table may
+    /// Turning "Selection follows playback" on, or running it once, moves an open Track Info
+    /// panel to the playing track. A table's selection change can't be relied on for this: the visible table may
     /// not contain the track, and a hidden one (Home stays mounted) may already have it
     /// selected, so it reports nothing.
     private func showPlayingTrackInOpenTrackInfo() {
         guard isTrackInfoOpen, let current = playbackManager.currentTrack else { return }
         showTrackInfo(for: [current])
+    }
+
+    /// Opens the playlist the playing track was started from. Does nothing when playback
+    /// didn't come from a playlist, or the track isn't in it (e.g. it was added to the queue).
+    private func revealPlayingPlaylist() {
+        guard playlistManager.currentQueueSource == .playlist,
+              let current = playbackManager.currentTrack,
+              let playlistID = playlistManager.currentPlaylist?.id,
+              let playlist = playlistManager.playlists.first(where: { $0.id == playlistID }),
+              // No tracks means they aren't loaded yet; opening the playlist loads them.
+              playlist.tracks.isEmpty || playlist.tracks.contains(where: { $0.url.path == current.url.path })
+        else { return }
+
+        // Already on screen: its table handles the request itself.
+        switch selectedTab {
+        case .playlists where selectedPlaylist?.id == playlistID:
+            return
+        case .home:
+            if case .pinned(let item)? = selectedHomeSidebarItem?.source, item.playlistId == playlistID {
+                return
+            }
+        default:
+            break
+        }
+
+        playlistManager.pendingRevealPlaylistID = playlistID
+        selectedPlaylist = playlist
+        withAnimation(.easeInOut(duration: AnimationDuration.standardDuration)) {
+            selectedTab = .playlists
+        }
     }
 
     /// Keeps an open Track Info panel on the current selection, single or multiple.

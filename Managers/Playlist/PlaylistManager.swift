@@ -16,6 +16,8 @@ class PlaylistManager: ObservableObject {
     @Published var currentQueue: [Track] = []
     @Published var currentQueueIndex: Int = -1
     @Published var currentQueueSource: QueueSource = .library
+    /// A playlist being opened to show the playing track; its table selects it once it has rows.
+    var pendingRevealPlaylistID: UUID?
     @Published var showingCreatePlaylistModal = false
     @Published var tracksToAddToNewPlaylist: [Track] = []
     @Published var newPlaylistName = ""

@@ -362,6 +362,8 @@ extension Notification.Name {
     static let exportPlaylists = Notification.Name("ExportPlaylists")
     /// Cmd+I: opens the Track Info panel for the selected track (or the playing one), or closes it.
     static let toggleTrackInfo = Notification.Name("ToggleTrackInfo")
+    /// Run "Selection follows playback" once, without changing the setting.
+    static let selectPlayingTrack = Notification.Name("SelectPlayingTrack")
     /// Posted by the track table when its selection changes; `userInfo["tracks"]` is `[Track]`.
     static let trackSelectionChanged = Notification.Name("TrackSelectionChanged")
     /// Posted after a track's start or stop time was saved; `userInfo["trackId"]` is an `Int64`.
