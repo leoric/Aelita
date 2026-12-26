@@ -15,6 +15,7 @@ struct MergeSearchBox: View {
 
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
+                .clearsOnEscape($text)
 
             if !text.isEmpty {
                 Button(action: { text = "" }, label: {

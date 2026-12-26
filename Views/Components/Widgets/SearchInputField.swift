@@ -32,6 +32,7 @@ struct SearchInputField: NSViewRepresentable {
         searchField.font = .systemFont(ofSize: fontSize)
         searchField.wantsLayer = true
         searchField.layer?.shadowOpacity = 0
+        context.coordinator.startClearingOnEscape(searchField)
         
         return searchField
     }
@@ -49,12 +50,6 @@ struct SearchInputField: NSViewRepresentable {
                 }
             }
         }
-        
-        // Handle focus resignation
-        if context.coordinator.shouldResignFirstResponder {
-            nsView.window?.makeFirstResponder(nil)
-            context.coordinator.shouldResignFirstResponder = false
-        }
     }
     
     func makeCoordinator() -> Coordinator {
@@ -63,11 +58,23 @@ struct SearchInputField: NSViewRepresentable {
     
     class Coordinator: NSObject, NSSearchFieldDelegate {
         var parent: SearchInputField
-        var shouldResignFirstResponder = false
+        private let escapeMonitor = EscapeKeyMonitor()
         var lastFocusState = false
         
         init(_ parent: SearchInputField) {
             self.parent = parent
+        }
+        
+        func startClearingOnEscape(_ searchField: NSSearchField) {
+            escapeMonitor.start { [weak self, weak searchField] editor in
+                guard let self, let searchField,
+                      searchField.currentEditor() === editor,
+                      !editor.string.isEmpty else { return false }
+
+                searchField.stringValue = ""
+                self.parent.text = ""
+                return true
+            }
         }
         
         func controlTextDidChange(_ obj: Notification) {
@@ -82,13 +89,76 @@ struct SearchInputField: NSViewRepresentable {
                 onSubmit()
                 return true
             }
-            // Handle Escape key to clear focus
+            // Escape in an empty field clears focus; `escapeMonitor` handles a filled one
             if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-                shouldResignFirstResponder = true
+                control.window?.makeFirstResponder(nil)
                 return true
             }
             return false
         }
+    }
+}
+
+// MARK: - Clear on Escape
+
+/// Sees Escape before key equivalents, such as a sheet's Cancel button, can claim it.
+final class EscapeKeyMonitor {
+    private static let escapeKeyCode: UInt16 = 53
+    private var monitor: Any?
+
+    /// `handler` returns true when it used the key press.
+    func start(_ handler: @escaping (NSTextView) -> Bool) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == Self.escapeKeyCode,
+                  let editor = event.window?.firstResponder as? NSTextView,
+                  // Escape belongs to the input method while it is composing.
+                  !editor.hasMarkedText(),
+                  handler(editor) else { return event }
+            return nil
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    deinit {
+        stop()
+    }
+}
+
+private struct ClearOnEscape: ViewModifier {
+    @Binding var text: String
+
+    @FocusState private var isFocused: Bool
+    @State private var escapeMonitor = EscapeKeyMonitor()
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .onChange(of: isFocused) { _, focused in
+                guard focused else {
+                    escapeMonitor.stop()
+                    return
+                }
+                escapeMonitor.start { editor in
+                    guard !text.isEmpty, editor.string == text else { return false }
+                    text = ""
+                    return true
+                }
+            }
+            .onDisappear {
+                escapeMonitor.stop()
+            }
+    }
+}
+
+extension View {
+    /// For a SwiftUI `TextField` used as a search or filter box.
+    func clearsOnEscape(_ text: Binding<String>) -> some View {
+        modifier(ClearOnEscape(text: text))
     }
 }
 

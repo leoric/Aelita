@@ -85,6 +85,7 @@ struct EditorSearchField: View {
 
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
+                .clearsOnEscape($text)
                 .onSubmit { onChange() }
                 .onChange(of: text) { onChange() }
 
