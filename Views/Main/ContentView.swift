@@ -49,6 +49,8 @@ struct ContentView: View {
     private var useArtworkColors = true
     @AppStorage("tintNowPlayingBackground")
     private var tintNowPlayingBackground = true
+    @AppStorage("selectionFollowsPlayback")
+    private var selectionFollowsPlayback = false
     @Environment(\.colorScheme)
     private var colorScheme
 
@@ -440,6 +442,9 @@ struct ContentView: View {
             PlayerView(
                 rightSidebarContent: $rightSidebarContent
             )
+            .onChange(of: selectionFollowsPlayback) { _, enabled in
+                if enabled { showPlayingTrackInOpenTrackInfo() }
+            }
             .frame(height: 110)
             .background(.windowBackground)
             .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: -4)
@@ -577,6 +582,15 @@ struct ContentView: View {
         } else if let current = playbackManager.currentTrack {
             showTrackInfo(for: [current])
         }
+    }
+
+    /// Turning "Selection follows playback" on moves an open Track Info panel to the playing
+    /// track. A table's selection change can't be relied on for this: the visible table may
+    /// not contain the track, and a hidden one (Home stays mounted) may already have it
+    /// selected, so it reports nothing.
+    private func showPlayingTrackInOpenTrackInfo() {
+        guard isTrackInfoOpen, let current = playbackManager.currentTrack else { return }
+        showTrackInfo(for: [current])
     }
 
     /// Keeps an open Track Info panel on the current selection, single or multiple.
