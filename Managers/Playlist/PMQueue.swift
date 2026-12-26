@@ -151,6 +151,34 @@ extension PlaylistManager {
         }
     }
 
+    /// Removes an entry that playback has moved on from. Repeat-all needs the whole
+    /// queue to loop over, so nothing is removed while it is on.
+    func consumeQueueEntry(at index: Int) {
+        guard repeatMode != .all,
+              index != currentQueueIndex,
+              currentQueue.indices.contains(index),
+              // A jump that failed to start leaves the old entry playing.
+              audioPlayer?.isCurrentQueueEntry(at: index) != true else { return }
+
+        currentQueue.remove(at: index)
+        if index < currentQueueIndex {
+            currentQueueIndex -= 1
+        }
+        audioPlayer?.queueDidConsume(at: index)
+    }
+
+    /// Removes the entry that just played out with nothing to follow it. What is left
+    /// (tracks that were never played) stays as a standby queue with no cursor.
+    func consumeFinalQueueEntry() {
+        guard repeatMode == .off,
+              currentQueue.indices.contains(currentQueueIndex),
+              audioPlayer?.isCurrentQueueEntry(at: currentQueueIndex) == true else { return }
+
+        audioPlayer?.detachCurrentQueueEntry()
+        currentQueue.remove(at: currentQueueIndex)
+        currentQueueIndex = -1
+    }
+
     func moveInQueue(from sourceIndex: Int, to destinationIndex: Int) {
         AppCoordinator.shared?.cancelPlaybackRestoration()
         guard sourceIndex >= 0, sourceIndex < currentQueue.count,
@@ -177,8 +205,10 @@ extension PlaylistManager {
         AppCoordinator.shared?.cancelPlaybackRestoration()
         guard index >= 0 && index < currentQueue.count else { return }
 
+        let outgoingIndex = currentQueueIndex
         currentQueueIndex = index
         audioPlayer?.jumpToQueueEntry(at: index)
+        consumeQueueEntry(at: outgoingIndex)
     }
 
     /// Shuffles the upcoming entries, leaving played ones and the current track put.

@@ -94,7 +94,7 @@ extension SharedState {
             remote.engine.duration = 100
 
             _ = try await NextTrackIntent().perform()
-            #expect(remote.playlists.currentQueueIndex == 1)
+            #expect(remote.playlists.currentQueueIndex == 0)
             _ = try await PreviousTrackIntent().perform()
             #expect(remote.playlists.currentQueueIndex == 0)
 

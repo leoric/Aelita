@@ -988,6 +988,7 @@ extension PlaybackManager: AudioPlayerDelegate {
                 if self.audioPlayer.state != .playing, !self.engineHasSuccessor, finishedEntryIsCurrent {
                     self.currentTime = 0
                     self.isPlaying = false
+                    self.playlistManager.consumeFinalQueueEntry()
                 }
 
             case .userAction:

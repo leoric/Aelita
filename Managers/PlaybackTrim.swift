@@ -190,6 +190,7 @@ extension PlaybackManager {
             isPlaying = false
             // Pressing play again is a new listen.
             if let currentEntryId { newListen(of: track, entryId: currentEntryId) }
+            playlistManager.consumeFinalQueueEntry()
             return
         }
 

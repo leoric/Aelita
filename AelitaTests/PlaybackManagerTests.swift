@@ -127,7 +127,9 @@ extension SharedState {
             await rig.advance(to: 1)
 
             #expect(rig.playback.currentTrack?.title == "b")
-            #expect(rig.playlists.currentQueueIndex == 1)
+            #expect(rig.playlists.currentQueue.map(\.title) == ["b"])
+            #expect(rig.playlists.currentQueueIndex == 0)
+            #expect(rig.queued == ["b"])
             #expect(rig.engine.nowPlayingTitle == "b")
         }
 
@@ -221,7 +223,25 @@ extension SharedState {
             rig.playlists.playNextTrack()
             #expect(rig.playback.currentTrack?.title == "b")
             rig.playlists.playNextTrack()
-            #expect(rig.playlists.currentQueueIndex == 1)
+            #expect(rig.playlists.currentQueue.map(\.title) == ["b"])
+            #expect(rig.playlists.currentQueueIndex == 0)
+        }
+
+        @Test("the last track leaves the queue when it finishes")
+        func lastTrackConsumed() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.tracks(["a"])
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+            let id = rig.engine.queue[0]
+
+            rig.engine.state = .stopped
+            await rig.finish(id, .eof)
+
+            #expect(rig.playlists.currentQueue.isEmpty)
+            #expect(rig.playlists.currentQueueIndex == -1)
+            #expect(rig.playback.currentTrack?.title == "a")
         }
 
         @Test("a missing file is passed over for the next one that exists")

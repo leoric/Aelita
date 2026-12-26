@@ -293,16 +293,28 @@ struct PlaylistQueueTests {
 
     // MARK: - Jumping and shuffling
 
-    @Test("playing from the queue moves the cursor to that entry")
+    @Test("jumping in the queue removes the track that was playing")
     func playFromQueue() {
         let (manager, _) = makeManager(["a", "b", "c"], at: 0)
 
         manager.playFromQueue(at: 2)
-        #expect(manager.currentQueueIndex == 2)
+        #expect(titles(manager) == ["b", "c"])
+        #expect(manager.currentQueueIndex == 1)
 
         manager.playFromQueue(at: 9)
         manager.playFromQueue(at: -1)
-        #expect(manager.currentQueueIndex == 2)
+        #expect(manager.currentQueueIndex == 1)
+    }
+
+    @Test("repeat all keeps played tracks in the queue")
+    func repeatAllKeepsPlayed() {
+        let (manager, _) = makeManager(["a", "b"], at: 0)
+        manager.repeatMode = .all
+
+        manager.playNextTrack()
+
+        #expect(titles(manager) == ["a", "b"])
+        #expect(manager.currentQueueIndex == 1)
     }
 
     @Test("shuffling keeps every track and puts the cursor at the front")

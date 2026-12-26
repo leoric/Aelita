@@ -66,6 +66,11 @@ extension PlaybackManager {
         currentEntryId.flatMap { queuePosition(ofEntry: $0) }
     }
 
+    /// Whether the entry mirrored at `position` is the one loaded in the engine.
+    func isCurrentQueueEntry(at position: Int) -> Bool {
+        mirror.indices.contains(position) && mirror[position].entryId == currentEntryId
+    }
+
     // MARK: - Repeat lookahead
 
     /// Injects the successor when repeat makes it differ from the queue's natural
@@ -135,6 +140,8 @@ extension PlaybackManager {
     /// Syncs app state to an engine-driven advance - the engine moved to the next
     /// entry on its own. The audio is already playing.
     func handleEngineAdvance(to entryId: AudioEntryId, track: Track) {
+        // Read before the current entry is replaced below.
+        let outgoingEntryId = currentEntryId
         restoredUITrack = nil
         currentTrack = track
         currentFullTrack = nil
@@ -144,6 +151,9 @@ extension PlaybackManager {
 
         if let position = queuePosition(ofEntry: entryId) {
             playlistManager.advanceQueueIndex(to: position)
+            if let outgoing = outgoingEntryId.flatMap({ queuePosition(ofEntry: $0) }) {
+                playlistManager.consumeQueueEntry(at: outgoing)
+            }
         }
 
         beginListening(to: track, entryId: entryId)
@@ -386,6 +396,27 @@ extension PlaybackManager {
         audioPlayer.removeQueueEntry(id: entryId)
         hydrateArtworkWindow()
         primeRepeatLookahead()
+    }
+
+    /// Removes a played entry. Its track stays resolvable by id, because the engine's
+    /// finish callback (which counts the play) may not have arrived yet.
+    func queueDidConsume(at index: Int) {
+        guard mirror.indices.contains(index) else { return }
+        unmirroredTracks[mirror[index].entryId.id] = mirror[index].track
+        queueDidRemove(at: index)
+    }
+
+    /// Turns the loaded entry into an off-queue track, so it stays on screen and can
+    /// be replayed after leaving the queue.
+    func detachCurrentQueueEntry() {
+        clearInjectedNext()
+        for entry in mirror where entry.entryId != currentEntryId {
+            audioPlayer.removeQueueEntry(id: entry.entryId)
+        }
+        mirror = []
+        if let currentEntryId, let currentTrack {
+            unmirroredTracks[currentEntryId.id] = currentTrack
+        }
     }
 
     func queueDidMove(from source: Int, to destination: Int) {

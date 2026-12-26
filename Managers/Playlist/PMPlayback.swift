@@ -89,9 +89,11 @@ extension PlaylistManager {
 
         guard let nextIndex = nextQueueIndex() else { return }
 
+        let outgoingIndex = currentQueueIndex
         currentQueueIndex = nextIndex
         audioPlayer?.jumpToQueueEntry(at: nextIndex)
         Logger.info("Played track: \(currentQueue[nextIndex].url)")
+        consumeQueueEntry(at: outgoingIndex)
     }
 
     /// The next track per the current repeat mode, without advancing or playing.
