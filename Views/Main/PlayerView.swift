@@ -716,6 +716,7 @@ struct PlayerTrackDetailsView: View, Equatable {
                         trackId: track.id,
                         isFavorite: track.isFavorite
                     ) { playlistManager.toggleFavorite(for: track) }
+                    .disabled(track.trackId == nil)
                 }
             }
             .frame(height: titleRowHeight)

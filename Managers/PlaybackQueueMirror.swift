@@ -170,7 +170,10 @@ extension PlaybackManager {
     func loadFullTrack(for track: Track) {
         Task { [weak self] in
             guard let self else { return }
-            let full = try? await track.fullTrack(using: self.libraryManager.databaseManager.dbQueue)
+            // A file opened from outside the library has no record to fetch.
+            let full = track.trackId == nil
+                ? FullTrack(url: track.url)
+                : try? await track.fullTrack(using: self.libraryManager.databaseManager.dbQueue)
             await MainActor.run {
                 if self.currentTrack?.url == track.url { self.currentFullTrack = full }
             }

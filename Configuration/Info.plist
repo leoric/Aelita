@@ -37,6 +37,101 @@
         </dict>
     </array>
 
+    <!-- Finder "Open With". Alternate rank: never takes over as the default player. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio File</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.audio</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio File</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>aac</string>
+                <string>ac3</string>
+                <string>adts</string>
+                <string>aif</string>
+                <string>aiff</string>
+                <string>alac</string>
+                <string>amr</string>
+                <string>ape</string>
+                <string>awb</string>
+                <string>caf</string>
+                <string>caff</string>
+                <string>dff</string>
+                <string>dsf</string>
+                <string>dts</string>
+                <string>eac3</string>
+                <string>ec3</string>
+                <string>flac</string>
+                <string>latm</string>
+                <string>loas</string>
+                <string>m1a</string>
+                <string>m2a</string>
+                <string>m4a</string>
+                <string>m4r</string>
+                <string>mp1</string>
+                <string>mp2</string>
+                <string>mp3</string>
+                <string>mpa</string>
+                <string>mpc</string>
+                <string>mpeg</string>
+                <string>oga</string>
+                <string>ogg</string>
+                <string>ogx</string>
+                <string>opus</string>
+                <string>shn</string>
+                <string>spx</string>
+                <string>tak</string>
+                <string>tta</string>
+                <string>w64</string>
+                <string>wav</string>
+                <string>wma</string>
+                <string>wv</string>
+                <string>xhe</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>M3U Playlist</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.m3u-playlist</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>M3U Playlist</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>m3u</string>
+                <string>m3u8</string>
+            </array>
+        </dict>
+    </array>
+
     <!-- macOS Specific -->
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>

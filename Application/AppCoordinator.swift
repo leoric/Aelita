@@ -135,20 +135,22 @@ class AppCoordinator: ObservableObject {
                     artworkData: track.artworkData
                 )
             ))
-        } else if playlistManager.currentQueue.isEmpty {
+        } else if !playlistManager.currentQueue.contains(where: { $0.trackId != nil }) {
             return nil
         } else {
             foreground = .none
         }
 
-        let entries = playlistManager.currentQueue.enumerated().map { index, track in
-            PlaybackSession.QueueEntry(
+        // Files from outside the library last for this session only.
+        let entries: [PlaybackSession.QueueEntry] = playlistManager.currentQueue.enumerated().compactMap { index, track in
+            guard track.trackId != nil else { return nil }
+            return PlaybackSession.QueueEntry(
                 occurrenceID: queueOccurrenceID(at: index),
                 track: PlaybackSession.TrackReference(track)
             )
         }
         let cursorID = playlistManager.currentQueue.indices.contains(playlistManager.currentQueueIndex)
-            ? entries[playlistManager.currentQueueIndex].occurrenceID
+            ? queueOccurrenceID(at: playlistManager.currentQueueIndex)
             : nil
 
         return PlaybackSession(

@@ -288,7 +288,7 @@ extension PlaylistManager {
         )
     }
     
-    private func parseM3UContent(_ content: String) -> [String] {
+    func parseM3UContent(_ content: String) -> [String] {
         content.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix(M3UFormat.commentPrefix) }
@@ -347,7 +347,7 @@ extension PlaylistManager {
     }
     
     /// Generates possible path variations for M3U import matching
-    private func generatePathVariations(_ path: String, sourceDirectory: URL? = nil) -> [String] {
+    func generatePathVariations(_ path: String, sourceDirectory: URL? = nil) -> [String] {
         var normalized = path
         
         for scheme in ["file://", "smb://", "afp://", "nfs://"] where normalized.lowercased().hasPrefix(scheme) {

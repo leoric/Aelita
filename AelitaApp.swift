@@ -408,7 +408,7 @@ extension AelitaApp {
             Text(isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"))
         }
         .keyboardShortcut("f", modifiers: [.command, .shift])
-        .disabled(appCoordinator.playbackManager.currentTrack == nil)
+        .disabled(appCoordinator.playbackManager.currentTrack?.trackId == nil)
         .id(menuUpdateTrigger)
     }
     

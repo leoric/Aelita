@@ -311,6 +311,9 @@ enum TrackContextMenu {
         for track: Track,
         playlistManager: PlaylistManager
     ) -> [ContextMenuItem] {
+        // Playlists only hold library tracks.
+        guard track.trackId != nil else { return [] }
+
         var items: [ContextMenuItem] = []
         
         // Cache playlists to avoid repeated access

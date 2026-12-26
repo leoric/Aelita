@@ -11,11 +11,32 @@ import Sparkle
 class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     internal var updaterController: SPUStandardUpdaterController?
     private var letterKeyMonitor: Any?
-    
+    private var didFinishLaunching = false
+    /// Files opened before launch finished, which is how Finder starts the app.
+    private var pendingFiles: [URL] = []
+    private var openFilesTask: Task<Void, Never>?
+
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls {
+        for url in urls where !url.isFileURL {
             URLSchemeHandler.handle(url)
         }
+
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return }
+        pendingFiles += files
+        if didFinishLaunching { openPendingFiles() }
+    }
+
+    private func openPendingFiles() {
+        guard !pendingFiles.isEmpty, let coordinator = AppCoordinator.shared else { return }
+        let files = pendingFiles
+        pendingFiles = []
+
+        NSApp.setActivationPolicy(.regular)
+        WindowManager.shared.mainWindow?.makeKeyAndOrderFront(nil)
+
+        openFilesTask?.cancel()
+        openFilesTask = Task { await coordinator.playlistManager.openFiles(files) }
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -206,6 +227,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             Logger.info("Dev build (\(AppInfo.bundleIdentifier)) - skipping updater setup")
         }
         
+        didFinishLaunching = true
+        DispatchQueue.main.async {
+            self.openPendingFiles()
+        }
+
         Logger.info("App finished launching")
     }
     
@@ -296,6 +322,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
                 keyEquivalent: ""
             )
             favoriteItem.target = self
+            favoriteItem.isEnabled = currentTrack.trackId != nil
             menu.addItem(favoriteItem)
         } else {
             // No track playing
