@@ -140,6 +140,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         letterKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let responder = NSApp.keyWindow?.firstResponder
+
+            // Cmd+H: the history panel, taking the place of "Hide" only where the panel can open.
+            // `characters(byApplyingModifiers:)` keeps it working on non-Latin keyboard layouts.
+            if modifiers == .command,
+               event.characters(byApplyingModifiers: .command)?.lowercased() == "h",
+               PlayHistory.isEnabled,
+               !WindowManager.shared.isImmersiveActive,
+               let mainWindow = WindowManager.shared.mainWindow,
+               NSApp.keyWindow === mainWindow {
+                if !event.isARepeat {
+                    NotificationCenter.default.post(name: .toggleHistoryPanel, object: nil)
+                }
+                return nil
+            }
+
             guard !(responder is NSText),
                   modifiers.isDisjoint(with: [.command, .control]),
                   let key = event.charactersIgnoringModifiers?.lowercased()
@@ -502,6 +517,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             "autoScanInterval": "every60Minutes",
             "colorMode": "Auto",
             "showFoldersTab": false,
+            "playHistoryEnabled": false,
             "showTrackTechnicalInfo": true,
             "playerRatingDisplay": "Loved",
             "useArtworkColors": true,

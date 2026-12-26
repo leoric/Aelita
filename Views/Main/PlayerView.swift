@@ -67,6 +67,8 @@ struct PlayerView: View {
     @EnvironmentObject var playbackManager: PlaybackManager
     @EnvironmentObject var playlistManager: PlaylistManager
     @Binding var rightSidebarContent: RightSidebarContent
+    @AppStorage(PlayHistory.enabledKey)
+    private var playHistoryEnabled = false
     /// Lets tests reach the view once it is on screen and its state is live.
     var didAppear: ((Self) -> Void)?
     
@@ -193,10 +195,14 @@ struct PlayerView: View {
     }
 
     private var rightSection: some View {
-        HStack(spacing: 12) {
+        // Tighter with the extra button, so the section keeps its width.
+        HStack(spacing: playHistoryEnabled ? 8 : 12) {
             followPlaybackButton
             volumeControl
             lyricsButton
+            if playHistoryEnabled {
+                historyButton
+            }
             queueButton
             miniPlayerButton
             immersiveButton
@@ -466,6 +472,27 @@ struct PlayerView: View {
         .help(selectionFollowsPlayback
               ? String(localized: "Selection Follows Playback: On")
               : String(localized: "Selection Follows Playback: Off"))
+    }
+
+    private var historyButton: some View {
+        Button(action: {
+            rightSidebarContent = rightSidebarContent == .history ? .none : .history
+        }, label: {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 15))
+                .foregroundColor(rightSidebarContent == .history ? .white : .secondary)
+                .frame(width: 32, height: 32)
+                .background(
+                    Circle()
+                        .fill(rightSidebarContent == .history ? controlTint : Color.secondary.opacity(0.1))
+                )
+        })
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityIdentifier("player.history")
+        .hoverEffect(scale: 1.1)
+        .help(rightSidebarContent == .history
+              ? String(localized: "Hide Playback History")
+              : String(localized: "Show Playback History"))
     }
 
     private var queueButton: some View {

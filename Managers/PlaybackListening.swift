@@ -26,6 +26,7 @@ extension PlaybackManager {
     }
 
     func newListen(of track: Track, entryId: AudioEntryId) {
+        savePlayHistory(force: true)
         listenSession = ListenSession(track: track, entryId: entryId)
         countedEntryIds.remove(entryId)
         UserDefaults.standard.removeObject(forKey: Self.countedTrackKey)
@@ -65,5 +66,6 @@ extension PlaybackManager {
             markCounted(session.track, entryId: session.entryId)
             playlistManager.incrementPlayCount(for: session.track)
         }
+        savePlayHistory()
     }
 }

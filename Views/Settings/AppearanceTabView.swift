@@ -7,6 +7,9 @@ struct AppearanceTabView: View {
     @AppStorage("showFoldersTab")
     private var showFoldersTab = false
 
+    @AppStorage(PlayHistory.enabledKey)
+    private var playHistoryEnabled = false
+
     @AppStorage("showTrackTechnicalInfo")
     private var showTrackTechnicalInfo = true
 
@@ -74,6 +77,9 @@ struct AppearanceTabView: View {
             Section("Visibility") {
                 Toggle("Show folders tab in main window", isOn: $showFoldersTab)
                     .help("Shows Folders tab within the main window to browse music directly from added folders")
+
+                Toggle("Show history pane button", isOn: $playHistoryEnabled)
+                    .help("Shows a button in the player bar that opens your playback history (⌘H)")
 
                 Toggle(isOn: $showTrackTechnicalInfo) {
                     HStack(spacing: 4) {

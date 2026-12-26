@@ -6,12 +6,14 @@ enum RightSidebarContent: Equatable {
     case queue
     case trackInfo([Track])
     case lyrics
+    case history
 }
 
 private enum MainWindowPanelState: String {
     case none
     case queue
     case lyrics
+    case history
 
     init(content: RightSidebarContent) {
         switch content {
@@ -19,6 +21,8 @@ private enum MainWindowPanelState: String {
             self = .queue
         case .lyrics:
             self = .lyrics
+        case .history:
+            self = .history
         case .none, .trackInfo:
             self = .none
         }
@@ -32,6 +36,8 @@ private enum MainWindowPanelState: String {
             return .queue
         case .lyrics:
             return .lyrics
+        case .history:
+            return PlayHistory.isEnabled ? .history : .none
         }
     }
 }
@@ -53,6 +59,8 @@ struct ContentView: View {
     private var tintNowPlayingBackground = true
     @AppStorage("selectionFollowsPlayback")
     private var selectionFollowsPlayback = false
+    @AppStorage(PlayHistory.enabledKey)
+    private var playHistoryEnabled = false
     @Environment(\.colorScheme)
     private var colorScheme
 
@@ -143,7 +151,11 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .toggleQueuePanel)) { _ in
                 togglePanel(.queue)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleHistoryPanel)) { _ in
+                togglePanel(.history)
+            }
             .onChange(of: isImmersiveActive) { _, active in
+                WindowManager.shared.isImmersiveActive = active
                 restoreToolbarIfClosed(active: active)
             }
             .onAppear(perform: handleOnAppear)
@@ -167,6 +179,11 @@ struct ContentView: View {
                    shown[0].id == oldId,
                    let newTrack = playbackManager.currentTrack {
                     rightSidebarContent = .trackInfo([newTrack])
+                }
+            }
+            .onChange(of: playHistoryEnabled) { _, enabled in
+                if !enabled && rightSidebarContent == .history {
+                    rightSidebarContent = .none
                 }
             }
             .onChange(of: rightSidebarContent) { _, newValue in
@@ -584,6 +601,11 @@ struct ContentView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackInfoWidth = $0 }
         case .lyrics:
             TrackLyricsView {
+                rightSidebarContent = .none
+            }
+            .background(.ultraThinMaterial)
+        case .history:
+            PlayHistoryView {
                 rightSidebarContent = .none
             }
             .background(.ultraThinMaterial)
@@ -1044,6 +1066,7 @@ struct WindowAccessor: NSViewRepresentable {
 class WindowManager {
     static let shared = WindowManager()
     weak var mainWindow: NSWindow?
+    var isImmersiveActive = false
     private var hiddenReconciliation: DispatchWorkItem?
 
     var hasVisiblePlaybackWindow: Bool {

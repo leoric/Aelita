@@ -16,6 +16,15 @@ extension PlaylistManager {
         beginPlayback(of: track, in: contextTracks ?? [track])
     }
 
+    /// Plays one track on its own, starting at `position` seconds.
+    func playFromHistory(_ track: Track, at position: Double) {
+        currentPlaylist = nil
+        currentQueueSource = .library
+        currentQueue = [track]
+        currentQueueIndex = 0
+        audioPlayer?.startQueue(at: 0, resumeAt: position)
+    }
+
     func playTrackFromPlaylist(_ playlist: Playlist, at index: Int) {
         guard index >= 0, index < playlist.tracks.count else { return }
 

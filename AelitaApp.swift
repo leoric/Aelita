@@ -629,6 +629,8 @@ extension AelitaApp {
         }
         .keyboardShortcut("p", modifiers: .command)
 
+        HistoryPanelMenuItem()
+
         Divider()
     }
 
@@ -743,6 +745,21 @@ extension AelitaApp {
         case .off: return String(localized: "Repeat: Off")
         case .one: return String(localized: "Repeat: Current Track")
         case .all: return String(localized: "Repeat: All")
+        }
+    }
+}
+
+/// Present only while the history button is turned on, so ⌘H otherwise stays "Hide".
+private struct HistoryPanelMenuItem: View {
+    @AppStorage(PlayHistory.enabledKey)
+    private var playHistoryEnabled = false
+
+    var body: some View {
+        if playHistoryEnabled {
+            Button("Playback History") {
+                NotificationCenter.default.post(name: .toggleHistoryPanel, object: nil)
+            }
+            .keyboardShortcut("h", modifiers: .command)
         }
     }
 }

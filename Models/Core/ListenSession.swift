@@ -7,6 +7,12 @@ struct ListenSession {
     static let maximumRequired: TimeInterval = 240
 
     let track: Track
+    /// Identifies this listen's playback history entry.
+    let historyKey = UUID()
+    /// The last sampled playback position.
+    private(set) var position: TimeInterval = 0
+    /// The position last written to playback history; nil until there is an entry.
+    var savedHistoryPosition: TimeInterval?
     private(set) var entryId: AudioEntryId
     private(set) var startedAt: Date?
     private(set) var heard: TimeInterval = 0
@@ -36,6 +42,7 @@ struct ListenSession {
             if moved > 0, moved <= date.timeIntervalSince(last.date) + 1 { heard += moved }
         }
         last = (position, date)
+        self.position = position
     }
 
     /// The position is about to jump, or sampling stopped for a while.

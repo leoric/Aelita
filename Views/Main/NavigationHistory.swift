@@ -69,6 +69,7 @@ final class NavigationHistory: ObservableObject {
 extension Notification.Name {
     static let toggleLyricsPanel = Notification.Name("ToggleLyricsPanel")
     static let toggleQueuePanel = Notification.Name("ToggleQueuePanel")
+    static let toggleHistoryPanel = Notification.Name("ToggleHistoryPanel")
 }
 
 extension View {

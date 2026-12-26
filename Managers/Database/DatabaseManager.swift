@@ -77,6 +77,7 @@ class DatabaseManager: ObservableObject {
 
         // Use migration system for both new and existing databases
         try DatabaseMigrator.migrate(dbQueue)
+        prunePlayHistory()
     }
 
     /// Wraps an existing queue (for example an in-memory one) and brings its schema up to date.

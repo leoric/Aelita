@@ -355,6 +355,23 @@ enum DatabaseMigrator {
                 """)
         }
 
+        migrator.registerMigration("v21_add_play_history") { db in
+            // Title, artist, album and path are copies, so an entry stays readable and
+            // findable after its track is removed or re-added under a new ID.
+            try db.create(table: "play_history") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("session_key", .text).notNull().unique()
+                t.column("track_id", .integer)
+                t.column("path", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("artist", .text).notNull()
+                t.column("album", .text).notNull()
+                t.column("played_at", .datetime).notNull().indexed()
+                t.column("position", .double).notNull()
+                t.column("duration", .double).notNull()
+            }
+        }
+
         // Add new migrations here as: migrator.registerMigration("v21_description") { db in ... }
 
         return migrator

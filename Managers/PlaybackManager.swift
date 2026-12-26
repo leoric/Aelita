@@ -299,6 +299,7 @@ class PlaybackManager: NSObject, ObservableObject {
             if audioPlayer.state == .playing { currentTime = audioPlayer.currentPlaybackProgress }
             audioPlayer.pause()
             isPlaying = false
+            savePlayHistory(force: true)
         } else if audioPlayer.state == .paused {
             // A loaded, paused session always just resumes. Checked first because the
             // full track is fetched asynchronously after every advance and jump, so it
@@ -326,6 +327,8 @@ class PlaybackManager: NSObject, ObservableObject {
     /// queues a .userAction finish that zeroes currentTime, so a later save may persist
     /// position 0. Track state is left intact so a stray later save can't wipe it entirely.
     func stopGracefully() {
+        // Synchronous: the app may exit before a queued write runs.
+        savePlayHistory(force: true, waitUntilDone: true)
         audioPlayer.stop()
         isPlaying = false
         pendingPlayOnRestore = false
@@ -343,6 +346,7 @@ class PlaybackManager: NSObject, ObservableObject {
         currentFullTrack = nil
         currentEntryId = nil
         clearTrim()
+        savePlayHistory(force: true)
         listenSession = nil
         mirror = []
         unmirroredTracks = [:]
