@@ -7,6 +7,7 @@ struct EntityTypeView: View {
     let onSelectEntity: (any Entity, PinnedItem?) -> Void
 
     @EnvironmentObject var libraryManager: LibraryManager
+    @EnvironmentObject var playlistManager: PlaylistManager
 
     @AppStorage("entitySortAscending")
     private var entitySortAscending: Bool = true
@@ -124,25 +125,33 @@ struct EntityTypeView: View {
             EntityGridView(
                 entities: artistEntities,
                 onSelectEntity: { onSelectEntity($0, filterType == .artists ? nil : roleCarrier(for: $0.name)) },
-                contextMenuItems: {
-                    filterType == .artists
-                        ? libraryManager.contextMenuItems(for: $0)
-                        : libraryManager.contextMenuItems(filterType: filterType, filterValue: $0.name)
-                }
+                contextMenuItems: { createContextMenuItems(for: $0) }
             )
         case .albums:
             EntityGridView(
                 entities: albumEntities,
                 onSelectEntity: { onSelectEntity($0, nil) },
-                contextMenuItems: { libraryManager.contextMenuItems(for: $0) }
+                contextMenuItems: { createContextMenuItems(for: $0) }
             )
         case .genres, .decades, .years:
             EntityGridView(
                 entities: categoryEntities,
                 onSelectEntity: { onSelectEntity($0, nil) },
-                contextMenuItems: { libraryManager.contextMenuItems(for: $0) }
+                contextMenuItems: { createContextMenuItems(for: $0) }
             )
         }
+    }
+
+    // MARK: - Context Menu
+
+    private func createContextMenuItems(for entity: any Entity) -> [ContextMenuItem] {
+        // Album artists and composers manage (pin, merge) by filter type, as they pin that way.
+        let managementItems = filterType == .albumArtists || filterType == .composers
+            ? libraryManager.contextMenuItems(filterType: filterType, filterValue: entity.name)
+            : libraryManager.contextMenuItems(for: entity)
+
+        let playback = EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+        return playback.items(for: entity, artistRole: filterType) + [.divider] + managementItems
     }
 
     private func roleCarrier(for name: String) -> PinnedItem {
@@ -303,5 +312,6 @@ struct EntityTypeView: View {
 #Preview {
     EntityTypeView(filterType: .genres) { _, _ in }
         .environmentObject(LibraryManager())
+        .environmentObject(PlaylistManager())
         .frame(width: 800, height: 600)
 }

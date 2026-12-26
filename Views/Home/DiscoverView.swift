@@ -239,7 +239,7 @@ struct DiscoverView: View {
             state: .loaded,
             metrics: metrics,
             onSelectEntity: select
-        ) { _ in [] }
+        ) { playbackMenu.items(for: $0) }
     }
 
     private func reloadExploreFolders() async {
@@ -378,14 +378,23 @@ struct DiscoverView: View {
         }
     }
 
+    private var playbackMenu: EntityPlaybackMenu {
+        EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+    }
+
     private func contextMenuItems(for entity: any Entity) -> [ContextMenuItem] {
+        let managementItems: [ContextMenuItem]
         if let playlistEntity = entity as? PlaylistEntity {
             guard let playlist = playlistManager.playlists.first(where: { $0.id == playlistEntity.id }) else {
                 return []
             }
-            return [playlistManager.createPinContextMenuItem(for: playlist)]
+            managementItems = [playlistManager.createPinContextMenuItem(for: playlist)]
+        } else {
+            managementItems = libraryManager.contextMenuItems(for: entity)
         }
-        return libraryManager.contextMenuItems(for: entity)
+
+        let playbackItems = playbackMenu.items(for: entity)
+        return playbackItems.isEmpty ? managementItems : playbackItems + [.divider] + managementItems
     }
 
     private func refreshButton(help: String, action: @escaping () -> Void) -> some View {
