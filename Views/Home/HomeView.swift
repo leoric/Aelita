@@ -109,6 +109,12 @@ struct HomeView: View {
                 if homeDetail == nil {
                     detailRoleCarrier = nil
                 }
+                NavigationHistory.shared.homeRole = detailRoleCarrier
+                NavigationHistory.shared.homeDetail = homeDetail
+        }
+        .onReceive(NavigationHistory.shared.showHomeDetail) { target, role in
+            detailRoleCarrier = role
+            homeDetail = target
         }
     }
 

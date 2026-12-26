@@ -57,6 +57,8 @@ struct AelitaApp: App {
     @AppStorage("selectionFollowsPlayback")
     private var selectionFollowsPlayback = false
 
+    @ObservedObject private var history = NavigationHistory.shared
+
     @State private var menuUpdateTrigger = UUID()
     @Environment(\.openWindow)
     private var openWindow
@@ -101,6 +103,9 @@ struct AelitaApp: App {
             
             // View Menu Commands
             viewMenuCommands()
+
+            // Go Menu
+            goMenuCommands()
             
             // Window Menu Commands
             windowMenuCommands()
@@ -165,7 +170,7 @@ extension AelitaApp {
             } label: {
                 Text("Show Info")
             }
-            .keyboardShortcut("i", modifiers: .command)
+            .keyboardShortcut("t", modifiers: .command)
         }
     }
     
@@ -416,24 +421,26 @@ extension AelitaApp {
         Toggle(isOn: Binding(
             get: { appCoordinator.playlistManager.isShuffleEnabled },
             set: { _ in
+                guard !typeIntoFocusedText() else { return }
                 appCoordinator.playlistManager.toggleShuffle()
                 menuUpdateTrigger = UUID()
             }
         )) {
             menuItemLabel(String(localized: "Shuffle"), systemImage: Icons.shuffleFill)
         }
-        .keyboardShortcut("s", modifiers: .command)
+        .keyboardShortcut("s", modifiers: .option)
         .id(menuUpdateTrigger)
     }
     
     private func repeatMenuItem() -> some View {
         Button {
+            guard !typeIntoFocusedText() else { return }
             appCoordinator.playlistManager.toggleRepeatMode()
             menuUpdateTrigger = UUID()
         } label: {
             menuItemLabel(repeatModeLabel, systemImage: Icons.repeatFill)
         }
-        .keyboardShortcut("r", modifiers: .command)
+        .keyboardShortcut("r", modifiers: .option)
         .id(menuUpdateTrigger)
     }
     
@@ -587,7 +594,7 @@ extension AelitaApp {
             } label: {
                 menuItemLabel(String(localized: "Immersive Mode"), systemImage: Icons.immersive)
             }
-            .keyboardShortcut("f", modifiers: [.command, .option])
+            .keyboardShortcut("i", modifiers: .command)
             .disabled(!appCoordinator.playbackManager.hasPlayableContent)
 
             Divider()
@@ -601,10 +608,28 @@ extension AelitaApp {
         CommandGroup(after: .toolbar) {
             Divider()
             focusSearchMenuItem()
+            panelMenuItems()
             foldersTabToggle()
             librarySidebarToggle()
             miniPlayerOnTopToggle()
         }
+    }
+
+    @ViewBuilder
+    private func panelMenuItems() -> some View {
+        Button("Lyrics") {
+            NotificationCenter.default.post(name: .toggleLyricsPanel, object: nil)
+        }
+        .keyboardShortcut("l", modifiers: .command)
+        .disabled(appCoordinator.playbackManager.currentTrack == nil)
+        .id(menuUpdateTrigger)
+
+        Button("Play Queue") {
+            NotificationCenter.default.post(name: .toggleQueuePanel, object: nil)
+        }
+        .keyboardShortcut("p", modifiers: .command)
+
+        Divider()
     }
 
     private func miniPlayerOnTopToggle() -> some View {
@@ -634,6 +659,43 @@ extension AelitaApp {
             Text("Library Sidebar")
         }
         .keyboardShortcut("s", modifiers: [.command, .control])
+    }
+
+    // MARK: - Go Menu Commands
+
+    @CommandsBuilder
+    private func goMenuCommands() -> some Commands {
+        CommandMenu("Go") {
+            Button("Back") { history.go(to: history.index - 1) }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!history.canGoBack)
+            Button("Forward") { history.go(to: history.index + 1) }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!history.canGoForward)
+
+            Divider()
+
+            tabMenuItem(.home, key: "1")
+            tabMenuItem(.library, key: "2")
+            tabMenuItem(.playlists, key: "3")
+            if showFoldersTab {
+                tabMenuItem(.folders, key: "4")
+            }
+
+            Divider()
+
+            // Newest first; the check marks the page on screen.
+            ForEach(Array(history.pages.indices.reversed().prefix(15)), id: \.self) { index in
+                Toggle(isOn: Binding(get: { index == history.index }, set: { _ in history.go(to: index) })) {
+                    Text(history.pages[index].title)
+                }
+            }
+        }
+    }
+
+    private func tabMenuItem(_ tab: Sections, key: KeyEquivalent) -> some View {
+        Button(tab.label) { history.showTab.send(tab) }
+            .keyboardShortcut(key, modifiers: .command)
     }
 
     // MARK: - Help Menu Commands

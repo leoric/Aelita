@@ -85,6 +85,7 @@ struct ContentView: View {
     @State private var librarySelectedSidebarItem: LibrarySidebarItem?
 
     @ObservedObject private var notificationManager = NotificationManager.shared
+    @ObservedObject private var history = NavigationHistory.shared
     @ObservedObject private var radioManager = InternetRadioManager.shared
 
     init() {
@@ -93,7 +94,23 @@ struct ContentView: View {
         _rightSidebarContent = State(initialValue: restoredPanel.content)
     }
 
+    // The modifier chain is split into stages so the type checker can handle each one.
     var body: some View {
+        librarySheets(playlistSheets(windowContent))
+            .onReceive(NotificationCenter.default.publisher(for: .importPlaylists)) { _ in
+                importPlaylists()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .exportPlaylists)) { _ in
+                showingExportPlaylistSheet = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toggleImmersivePlayer)) { _ in
+                toggleImmersive()
+            }
+    }
+
+    // MARK: - Body Stages
+
+    private var mainLayout: some View {
         VStack(spacing: 0) {
             Divider()
             // Main Content Area with Queue
@@ -103,195 +120,237 @@ struct ContentView: View {
                 .animation(.easeInOut(duration: 0.3), value: libraryManager.folders.isEmpty)
         }
         .onKeyPress(.space) {
-            if isCurrentlyEditingText() {
-                return .ignored
-            }
-
-            if playbackManager.currentTrack != nil || playbackManager.currentStation != nil {
-                DispatchQueue.main.async {
-                    playbackManager.togglePlayPause()
-                }
-                return .handled
-            }
-
-            return .ignored
+            handleSpaceKey()
         }
         .frame(minWidth: 1100, minHeight: 600)
         .overlay {
-            if isImmersiveActive {
-                ImmersiveView(
-                    isPresented: $isImmersiveActive,
-                    artwork: NowPlayingArtwork.image(for: playbackManager.nowPlayingSource),
-                    gradient: NowPlayingArtwork.gradient(
-                        for: playbackManager.nowPlayingSource,
-                        isDark: colorScheme == .dark,
-                        enabled: useArtworkColors && tintNowPlayingBackground
-                    ),
-                    trackID: playbackManager.nowPlayingSource?.id,
-                    isDarkMode: colorScheme == .dark
-                )
-                .transition(.move(edge: .bottom))
-            }
+            immersiveOverlay
         }
-        .fileDropTarget(
-            isHome: selectedTab == .home,
-            playlistManager: playlistManager,
-            excludedTrailing: isTrackInfoOpen ? trackInfoWidth : 0,
-            showHome: { selectedTab = .home }
-        )
-        .onChange(of: isImmersiveActive) { _, active in
-            guard !active else { return }
+    }
 
-            let shouldRestoreToolbar = immersiveToolbarWasVisible
-            DispatchQueue.main.asyncAfter(deadline: .now() + AnimationDuration.immersiveTransition) {
-                guard !isImmersiveActive else { return }
-                WindowManager.shared.mainWindow?.toolbar?.isVisible = shouldRestoreToolbar
+    private var interactiveContent: some View {
+        mainLayout
+            .fileDropTarget(
+                isHome: selectedTab == .home,
+                playlistManager: playlistManager,
+                excludedTrailing: isTrackInfoOpen ? trackInfoWidth : 0,
+                showHome: { selectedTab = .home }
+            )
+            .tracksNavigation(currentPage, showTab: show(tab:), restore: restore(_:))
+            .onReceive(NotificationCenter.default.publisher(for: .toggleLyricsPanel)) { _ in
+                togglePanel(.lyrics)
             }
-        }
-        .onAppear(perform: handleOnAppear)
-        .contentViewNotificationHandlers(
-            shouldFocusSearch: $shouldFocusSearch,
-            showingSettings: $showingSettings,
-            selectedTab: $selectedTab,
-            pendingLibraryFilter: $pendingLibraryFilter,
-            selectedHomeSidebarItem: $selectedHomeSidebarItem,
-            showTrackInfo: showTrackInfo,
-            toggleTrackInfo: toggleTrackInfo,
-            selectionChanged: handleSelectionChanged
-        )
-        .onChange(of: playbackManager.currentTrack?.id) { oldId, _ in
-            if case .trackInfo(let shown) = rightSidebarContent,
-               shown.count == 1,
-               shown[0].id == oldId,
-               let newTrack = playbackManager.currentTrack {
-                rightSidebarContent = .trackInfo([newTrack])
+            .onReceive(NotificationCenter.default.publisher(for: .toggleQueuePanel)) { _ in
+                togglePanel(.queue)
             }
-        }
-        .onChange(of: rightSidebarContent) { _, newValue in
-            mainWindowPanelState = MainWindowPanelState(content: newValue)
-        }
-        .onChange(of: libraryManager.globalSearchText) { _, newValue in
-            if !newValue.isEmpty && selectedTab != .library {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    selectedTab = .library
+            .onChange(of: isImmersiveActive) { _, active in
+                restoreToolbarIfClosed(active: active)
+            }
+            .onAppear(perform: handleOnAppear)
+            .contentViewNotificationHandlers(
+                shouldFocusSearch: $shouldFocusSearch,
+                showingSettings: $showingSettings,
+                selectedTab: $selectedTab,
+                pendingLibraryFilter: $pendingLibraryFilter,
+                selectedHomeSidebarItem: $selectedHomeSidebarItem,
+                showTrackInfo: showTrackInfo,
+                toggleTrackInfo: toggleTrackInfo,
+                selectionChanged: handleSelectionChanged
+            )
+    }
+
+    private var observedContent: some View {
+        interactiveContent
+            .onChange(of: playbackManager.currentTrack?.id) { oldId, _ in
+                if case .trackInfo(let shown) = rightSidebarContent,
+                   shown.count == 1,
+                   shown[0].id == oldId,
+                   let newTrack = playbackManager.currentTrack {
+                    rightSidebarContent = .trackInfo([newTrack])
                 }
             }
-        }
-        .onChange(of: showFoldersTab) { _, newValue in
-            if !newValue && selectedTab == .folders {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    selectedTab = .home
+            .onChange(of: rightSidebarContent) { _, newValue in
+                mainWindowPanelState = MainWindowPanelState(content: newValue)
+            }
+            .onChange(of: libraryManager.globalSearchText) { _, newValue in
+                if !newValue.isEmpty && selectedTab != .library {
+                    show(tab: .library)
                 }
             }
-        }
-        .onChange(of: libraryManager.isInitialOnboardingScan) { _, isInitialScan in
-            if isInitialScan {
-                wasInitialLibraryScan = true
-            } else if wasInitialLibraryScan && libraryManager.hasLocalMusic {
+            .onChange(of: showFoldersTab) { _, newValue in
+                if !newValue && selectedTab == .folders {
+                    show(tab: .home)
+                }
+            }
+            .onChange(of: libraryManager.isInitialOnboardingScan) { _, isInitialScan in
+                if isInitialScan {
+                    wasInitialLibraryScan = true
+                } else if wasInitialLibraryScan && libraryManager.hasLocalMusic {
+                    navigateToDiscover()
+                    wasInitialLibraryScan = false
+                }
+            }
+            .onChange(of: libraryManager.hasReachedInitialScanThreshold) { _, reachedThreshold in
+                guard reachedThreshold, libraryManager.hasLocalMusic else { return }
                 navigateToDiscover()
                 wasInitialLibraryScan = false
             }
-        }
-        .onChange(of: libraryManager.hasReachedInitialScanThreshold) { _, reachedThreshold in
-            guard reachedThreshold, libraryManager.hasLocalMusic else { return }
-            navigateToDiscover()
-            wasInitialLibraryScan = false
-        }
-        .background(WindowAccessor(windowDelegate: windowDelegate))
-        .navigationTitle("")
-        .toolbar {
-            if #available(macOS 26.0, *) {
-                modernToolbarContent
-            } else {
-                toolbarContent
-            }
-        }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
-                .environmentObject(libraryManager)
-                .environmentObject(playbackManager)
-        }
-        .sheet(isPresented: $playlistManager.showingCreatePlaylistModal) {
-            NamePromptSheet(
-                title: "New Playlist",
-                prompt: "Playlist Name",
-                detail: playlistManager.tracksToAddToNewPlaylist.isEmpty
-                    ? nil
-                    : Text("Will add: \(playlistManager.tracksToAddToNewPlaylist.count) tracks"),
-                isPresented: $playlistManager.showingCreatePlaylistModal,
-                name: $playlistManager.newPlaylistName
-            ) {
-                playlistManager.createPlaylistFromModal()
-            }
-        }
-        .sheet(isPresented: $playlistManager.showingCreateStationCollectionModal) {
-            NamePromptSheet(
-                title: "New Collection",
-                prompt: "Collection Name",
-                detail: playlistManager.stationsToAddToNewCollection.isEmpty
-                    ? nil
-                    : Text("Will add: \(playlistManager.stationsToAddToNewCollection.count) stations"),
-                isPresented: $playlistManager.showingCreateStationCollectionModal,
-                name: $playlistManager.newStationCollectionName
-            ) {
-                playlistManager.createStationCollectionFromModal()
-            }
-        }
-        .sheet(isPresented: $playlistManager.showingSmartPlaylistEditor) {
-            SmartPlaylistEditorSheet(
-                isPresented: $playlistManager.showingSmartPlaylistEditor,
-                editingPlaylist: playlistManager.smartPlaylistToEdit
-            )
-            .environmentObject(playlistManager)
-        }
-        .sheet(isPresented: $playlistManager.showingRegularPlaylistEditor) {
-            RegularPlaylistEditorSheet(
-                isPresented: $playlistManager.showingRegularPlaylistEditor,
-                editingPlaylist: playlistManager.regularPlaylistToEdit
-            )
-            .environmentObject(libraryManager)
-            .environmentObject(playlistManager)
-        }
-        .sheet(isPresented: $radioManager.showingStationEditor) {
-            // Presented here, not from the Internet Radio section, so the File menu can open it from any tab.
-            StationEditorSheet(station: radioManager.stationToEdit) {
-                radioManager.showingStationEditor = false
-            }
-        }
-        .sheet(isPresented: $playlistManager.showingStationCollectionEditor) {
-            StationCollectionEditorSheet(
-                isPresented: $playlistManager.showingStationCollectionEditor,
-                editingCollection: playlistManager.stationCollectionToEdit
-            )
-            .environmentObject(playlistManager)
-        }
-        .sheet(isPresented: $showingExportPlaylistSheet) {
-            ExportPlaylistsSheet(isPresented: $showingExportPlaylistSheet)
-                .environmentObject(playlistManager)
-        }
-        .sheet(item: $libraryManager.pendingMergeRequest) { request in
-            MergeEntitySheet(request: request)
-                .environmentObject(libraryManager)
-        }
-        .sheet(item: $libraryManager.pendingAutoAlbumMerge) { request in
-            AutoMergeAlbumsSheet(request: request)
-                .environmentObject(libraryManager)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .importPlaylists)) { _ in
-            importPlaylists()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .exportPlaylists)) { _ in
-            showingExportPlaylistSheet = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toggleImmersivePlayer)) { _ in
-            guard playbackManager.hasPlayableContent || isImmersiveActive else { return }
-            if isImmersiveActive {
-                withAnimation(.easeInOut(duration: AnimationDuration.immersiveTransition)) {
-                    isImmersiveActive = false
+    }
+
+    private var windowContent: some View {
+        observedContent
+            .background(WindowAccessor(windowDelegate: windowDelegate))
+            .navigationTitle("")
+            .toolbar {
+                if #available(macOS 26.0, *) {
+                    modernToolbarContent
+                } else {
+                    toolbarContent
                 }
-            } else {
-                openImmersive()
             }
+    }
+
+    private func playlistSheets(_ content: some View) -> some View {
+        content
+            .sheet(isPresented: $playlistManager.showingCreatePlaylistModal) {
+                newPlaylistSheet
+            }
+            .sheet(isPresented: $playlistManager.showingCreateStationCollectionModal) {
+                newStationCollectionSheet
+            }
+            .sheet(isPresented: $playlistManager.showingSmartPlaylistEditor) {
+                SmartPlaylistEditorSheet(
+                    isPresented: $playlistManager.showingSmartPlaylistEditor,
+                    editingPlaylist: playlistManager.smartPlaylistToEdit
+                )
+                .environmentObject(playlistManager)
+            }
+            .sheet(isPresented: $playlistManager.showingRegularPlaylistEditor) {
+                RegularPlaylistEditorSheet(
+                    isPresented: $playlistManager.showingRegularPlaylistEditor,
+                    editingPlaylist: playlistManager.regularPlaylistToEdit
+                )
+                .environmentObject(libraryManager)
+                .environmentObject(playlistManager)
+            }
+            .sheet(isPresented: $playlistManager.showingStationCollectionEditor) {
+                StationCollectionEditorSheet(
+                    isPresented: $playlistManager.showingStationCollectionEditor,
+                    editingCollection: playlistManager.stationCollectionToEdit
+                )
+                .environmentObject(playlistManager)
+            }
+            .sheet(isPresented: $showingExportPlaylistSheet) {
+                ExportPlaylistsSheet(isPresented: $showingExportPlaylistSheet)
+                    .environmentObject(playlistManager)
+            }
+    }
+
+    private func librarySheets(_ content: some View) -> some View {
+        content
+            .sheet(isPresented: $showingSettings) {
+                SettingsView()
+                    .environmentObject(libraryManager)
+                    .environmentObject(playbackManager)
+            }
+            .sheet(isPresented: $radioManager.showingStationEditor) {
+                // Presented here, not from the Internet Radio section, so the File menu can open it from any tab.
+                StationEditorSheet(station: radioManager.stationToEdit) {
+                    radioManager.showingStationEditor = false
+                }
+            }
+            .sheet(item: $libraryManager.pendingMergeRequest) { request in
+                MergeEntitySheet(request: request)
+                    .environmentObject(libraryManager)
+            }
+            .sheet(item: $libraryManager.pendingAutoAlbumMerge) { request in
+                AutoMergeAlbumsSheet(request: request)
+                    .environmentObject(libraryManager)
+            }
+    }
+
+    private var newPlaylistSheet: some View {
+        let count = playlistManager.tracksToAddToNewPlaylist.count
+        let detail: Text? = count == 0 ? nil : Text("Will add: \(count) tracks")
+
+        return NamePromptSheet(
+            title: "New Playlist",
+            prompt: "Playlist Name",
+            detail: detail,
+            isPresented: $playlistManager.showingCreatePlaylistModal,
+            name: $playlistManager.newPlaylistName
+        ) {
+            playlistManager.createPlaylistFromModal()
+        }
+    }
+
+    private var newStationCollectionSheet: some View {
+        let count = playlistManager.stationsToAddToNewCollection.count
+        let detail: Text? = count == 0 ? nil : Text("Will add: \(count) stations")
+
+        return NamePromptSheet(
+            title: "New Collection",
+            prompt: "Collection Name",
+            detail: detail,
+            isPresented: $playlistManager.showingCreateStationCollectionModal,
+            name: $playlistManager.newStationCollectionName
+        ) {
+            playlistManager.createStationCollectionFromModal()
+        }
+    }
+
+    @ViewBuilder private var immersiveOverlay: some View {
+        if isImmersiveActive {
+            ImmersiveView(
+                isPresented: $isImmersiveActive,
+                artwork: NowPlayingArtwork.image(for: playbackManager.nowPlayingSource),
+                gradient: NowPlayingArtwork.gradient(
+                    for: playbackManager.nowPlayingSource,
+                    isDark: colorScheme == .dark,
+                    enabled: useArtworkColors && tintNowPlayingBackground
+                ),
+                trackID: playbackManager.nowPlayingSource?.id,
+                isDarkMode: colorScheme == .dark
+            )
+            .transition(.move(edge: .bottom))
+        }
+    }
+
+    private func handleSpaceKey() -> KeyPress.Result {
+        if isCurrentlyEditingText() {
+            return .ignored
+        }
+
+        if playbackManager.currentTrack != nil || playbackManager.currentStation != nil {
+            DispatchQueue.main.async {
+                playbackManager.togglePlayPause()
+            }
+            return .handled
+        }
+
+        return .ignored
+    }
+
+    // MARK: - Immersive Mode
+
+    private func toggleImmersive() {
+        guard playbackManager.hasPlayableContent || isImmersiveActive else { return }
+        if isImmersiveActive {
+            withAnimation(.easeInOut(duration: AnimationDuration.immersiveTransition)) {
+                isImmersiveActive = false
+            }
+        } else {
+            openImmersive()
+        }
+    }
+
+    private func restoreToolbarIfClosed(active: Bool) {
+        guard !active else { return }
+
+        let shouldRestoreToolbar = immersiveToolbarWasVisible
+        DispatchQueue.main.asyncAfter(deadline: .now() + AnimationDuration.immersiveTransition) {
+            guard !isImmersiveActive else { return }
+            WindowManager.shared.mainWindow?.toolbar?.isVisible = shouldRestoreToolbar
         }
     }
 
@@ -309,6 +368,82 @@ struct ContentView: View {
                 WindowManager.shared.mainWindow?.toolbar?.isVisible = false
             }
         }
+    }
+
+    // MARK: - Navigation
+
+    private var currentPage: NavigationPage {
+        var page = NavigationPage(tab: selectedTab, title: selectedTab.label)
+        switch selectedTab {
+        case .home:
+            page.homeItem = selectedHomeSidebarItem
+            page.homeDetail = history.homeDetail
+            page.homeRole = history.homeRole
+            switch history.homeDetail {
+            case .entity(let entity):
+                page.title = entity.displayName
+            case .playlist(let id):
+                page.title = playlistManager.playlists.first { $0.id == id }
+                    .map(DefaultPlaylists.displayName) ?? page.title
+            case nil:
+                page.title = selectedHomeSidebarItem?.title ?? page.title
+            }
+        case .library:
+            page.libraryType = libraryFilterType
+            if let item = libraryFilterItem, !item.isAllItem {
+                page.libraryValue = item.name
+                page.albumID = item.albumId
+            }
+            page.title += ": " + (page.libraryValue ?? libraryFilterType.pluralDisplayName)
+        case .playlists:
+            page.playlistID = selectedPlaylist?.id
+            page.title = selectedPlaylist.map(DefaultPlaylists.displayName) ?? page.title
+        case .folders:
+            page.folder = selectedFolderNode
+            page.title = selectedFolderNode?.name ?? page.title
+        }
+        return page
+    }
+
+    private func show(tab: Sections) {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            selectedTab = tab
+        }
+    }
+
+    private func restore(_ page: NavigationPage) {
+        // Search results are not a page, and would send the window back to Library.
+        libraryManager.globalSearchText = ""
+        show(tab: page.tab)
+
+        switch page.tab {
+        case .home:
+            selectedHomeSidebarItem = page.homeItem
+            // After the sidebar change, which closes any open detail page.
+            DispatchQueue.main.async {
+                history.showHomeDetail.send((page.homeDetail, page.homeRole))
+            }
+        case .library:
+            guard let type = page.libraryType else { return }
+            if let value = page.libraryValue {
+                pendingLibraryFilter = LibraryFilterRequest(filterType: type, value: value, albumId: page.albumID)
+            } else {
+                let count = libraryManager.totalTrackCount
+                libraryFilterType = type
+                libraryFilterItem = LibraryFilterItem.allItem(for: type, totalCount: count)
+                librarySelectedSidebarItem = LibrarySidebarItem(allItemFor: type, count: count)
+                libraryCachedTracks = []
+            }
+        case .playlists:
+            selectedPlaylist = playlistManager.playlists.first { $0.id == page.playlistID }
+        case .folders:
+            selectedFolderNode = page.folder
+        }
+    }
+
+    private func togglePanel(_ panel: RightSidebarContent) {
+        guard !isImmersiveActive else { return }
+        rightSidebarContent = rightSidebarContent == panel ? .none : panel
     }
 
     // MARK: - View Components

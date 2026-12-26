@@ -155,6 +155,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
                 return nil
             }
 
+            // Option+S and Option+R: shuffle and repeat.
+            if modifiers == .option, key == "s" || key == "r" {
+                if !event.isARepeat, let manager = AppCoordinator.shared?.playlistManager {
+                    if key == "s" {
+                        manager.toggleShuffle()
+                    } else {
+                        manager.toggleRepeatMode()
+                    }
+                }
+                return nil
+            }
+
             // No type-to-select on letters.
             if responder is NSTableView, key.first?.isLetter == true {
                 return nil
