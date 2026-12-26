@@ -290,12 +290,19 @@ struct FolderEntity: Entity {
     /// Seeded by path, so same-named folders get distinct artwork.
     private var artworkSeed: String { "folder-\(path)" }
 
+    /// Set for folders named after an Explr playlist, which have a bundled cover.
+    private var exploreKind: ExploreFolderKind? {
+        ExploreFolderKind.kind(forFolderName: URL(fileURLWithPath: path).lastPathComponent)
+    }
+
     func resolvedArtworkData(isDark: Bool) async -> Data? {
-        await ImageUtils.proceduralArtwork(seed: artworkSeed, style: .folder, isDark: isDark)
+        if let exploreKind, let cover = ImageUtils.exploreCover(for: exploreKind) { return cover }
+        return await ImageUtils.proceduralArtwork(seed: artworkSeed, style: .folder, isDark: isDark)
     }
 
     func cachedArtworkData(isDark: Bool) -> Data? {
-        ImageUtils.generatedCategoryArtwork(seed: artworkSeed, style: .folder, isDark: isDark)
+        if let exploreKind, let cover = ImageUtils.cachedExploreCover(for: exploreKind) { return cover }
+        return ImageUtils.generatedCategoryArtwork(seed: artworkSeed, style: .folder, isDark: isDark)
     }
 }
 

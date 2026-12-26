@@ -451,3 +451,42 @@ extension ImageUtils {
         return encodeJPEG(cgImage, quality: 0.85)
     }
 }
+
+// MARK: - Explore Covers
+
+/// The SVG covers in the asset catalog (`explore.<kind>`), one look for both appearances.
+extension ImageUtils {
+    private static let exploreCoverCache = NSCache<NSString, NSData>()
+    private static let exploreCoverSize = 600
+
+    static func cachedExploreCover(for kind: ExploreFolderKind) -> Data? {
+        exploreCoverCache.object(forKey: kind.rawValue as NSString) as Data?
+    }
+
+    /// Rasterized to PNG because the artwork pipeline passes image data around.
+    static func exploreCover(for kind: ExploreFolderKind) -> Data? {
+        if let cached = cachedExploreCover(for: kind) { return cached }
+
+        let size = exploreCoverSize
+        guard let vector = NSImage(named: "explore.\(kind.rawValue)"),
+              let context = CGContext(
+                data: nil,
+                width: size,
+                height: size,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+              ) else { return nil }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        vector.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+        NSGraphicsContext.restoreGraphicsState()
+
+        guard let cgImage = context.makeImage(),
+              let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else { return nil }
+        exploreCoverCache.setObject(png as NSData, forKey: kind.rawValue as NSString)
+        return png
+    }
+}
