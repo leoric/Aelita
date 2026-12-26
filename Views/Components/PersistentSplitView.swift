@@ -36,6 +36,8 @@ struct PersistentSplitView<Left: View, Center: View, Right: View>: View {
     let storageKeyRight: String?
     /// Smallest width the left sidebar can be dragged to (and is shown at).
     let leftMinWidth: CGFloat
+    /// Hides the left sidebar while keeping it in the hierarchy, so its state survives.
+    let isLeftCollapsed: Bool
 
     @ViewBuilder let left: () -> Left
     @ViewBuilder let center: () -> Center
@@ -51,12 +53,14 @@ struct PersistentSplitView<Left: View, Center: View, Right: View>: View {
     init(
         left: @escaping () -> Left,
         main: @escaping () -> Center,
-        leftStorageKey: String = "leftSidebarSplitPosition"
+        leftStorageKey: String = "leftSidebarSplitPosition",
+        isLeftCollapsed: Bool = false
     ) where Right == EmptyView {
         self.type = .leftOnly
         self.storageKeyLeft = leftStorageKey
         self.storageKeyRight = nil
         self.leftMinWidth = SplitViewConstants.leftSidebarMinWidth
+        self.isLeftCollapsed = isLeftCollapsed
         self.left = left
         self.center = main
         self.right = { EmptyView() }
@@ -77,6 +81,7 @@ struct PersistentSplitView<Left: View, Center: View, Right: View>: View {
         self.storageKeyLeft = ""
         self.storageKeyRight = rightStorageKey
         self.leftMinWidth = SplitViewConstants.leftSidebarMinWidth
+        self.isLeftCollapsed = false
         self.left = { EmptyView() }
         self.center = main
         self.right = right
@@ -92,6 +97,7 @@ struct PersistentSplitView<Left: View, Center: View, Right: View>: View {
         leftStorageKey: String = "leftSidebarSplitPosition",
         rightStorageKey: String = "rightSidebarSplitPosition",
         leftMinWidth: CGFloat = SplitViewConstants.leftSidebarMinWidth,
+        isLeftCollapsed: Bool = false,
         @ViewBuilder left: @escaping () -> Left,
         @ViewBuilder center: @escaping () -> Center,
         @ViewBuilder right: @escaping () -> Right
@@ -100,6 +106,7 @@ struct PersistentSplitView<Left: View, Center: View, Right: View>: View {
         self.storageKeyLeft = leftStorageKey
         self.storageKeyRight = rightStorageKey
         self.leftMinWidth = leftMinWidth
+        self.isLeftCollapsed = isLeftCollapsed
         self.left = left
         self.center = center
         self.right = right
@@ -119,17 +126,24 @@ struct PersistentSplitView<Left: View, Center: View, Right: View>: View {
                     .frame(width: effectiveLeftWidth)
                     .frame(maxHeight: .infinity)
                     .background(.ultraThinMaterial)
+                    .frame(width: isLeftCollapsed ? 0 : effectiveLeftWidth, alignment: .leading)
+                    .clipped()
+                    .allowsHitTesting(!isLeftCollapsed)
+                    .disabled(isLeftCollapsed)
+                    .accessibilityHidden(isLeftCollapsed)
                     .layoutPriority(1)
 
-                SplitDivider(
-                    splitWidth: Binding(
-                        get: { effectiveLeftWidth },
-                        set: { leftWidth = $0 }
-                    ),
-                    minWidth: leftMinWidth,
-                    maxWidth: SplitViewConstants.leftSidebarMaxWidth
-                ) {
-                    UserDefaults.standard.set(Double(leftWidth), forKey: storageKeyLeft)
+                if !isLeftCollapsed {
+                    SplitDivider(
+                        splitWidth: Binding(
+                            get: { effectiveLeftWidth },
+                            set: { leftWidth = $0 }
+                        ),
+                        minWidth: leftMinWidth,
+                        maxWidth: SplitViewConstants.leftSidebarMaxWidth
+                    ) {
+                        UserDefaults.standard.set(Double(leftWidth), forKey: storageKeyLeft)
+                    }
                 }
             }
 

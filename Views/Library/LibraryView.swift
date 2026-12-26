@@ -20,6 +20,9 @@ struct LibraryView: View {
     @AppStorage("trackTableRowSize")
     private var trackTableRowSize: TableRowSize = .expanded
 
+    @AppStorage("showLibrarySidebar")
+    private var showLibrarySidebar = true
+
     @State private var playbackTargetID = UUID()
     @State private var isLibrarySearchActive = false
     @State private var isFilterLoading = false
@@ -127,7 +130,8 @@ struct LibraryView: View {
             main: {
                 tracksListView
             },
-            leftStorageKey: "libraryItemsSplitPosition"
+            leftStorageKey: "libraryItemsSplitPosition",
+            isLeftCollapsed: !showLibrarySidebar
         )
     }
 
@@ -143,7 +147,8 @@ struct LibraryView: View {
                 usesGlobalSortOrder: trackGrouping == .none,
                 showsArtistGroupingOptions: trackGrouping == .albumAndDisc,
                 playAction: playVisibleTracks,
-                isPlayDisabled: cachedFilteredTracks.isEmpty || isFilterLoading
+                isPlayDisabled: cachedFilteredTracks.isEmpty || isFilterLoading,
+                showsSidebar: $showLibrarySidebar
             )
 
             Divider()

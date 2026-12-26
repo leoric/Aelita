@@ -158,6 +158,8 @@ struct TrackListHeader<Trailing: View>: View {
     let playAction: (() -> Void)?
     let isPlayDisabled: Bool
     let trailing: (() -> Trailing)?
+    /// When set, the header leads with a button that shows and hides the sidebar.
+    var showsSidebar: Binding<Bool>?
 
     // With sort options + trailing content
     init(
@@ -192,7 +194,8 @@ struct TrackListHeader<Trailing: View>: View {
         usesGlobalSortOrder: Bool = true,
         showsArtistGroupingOptions: Bool = false,
         playAction: (() -> Void)? = nil,
-        isPlayDisabled: Bool = false
+        isPlayDisabled: Bool = false,
+        showsSidebar: Binding<Bool>? = nil
     ) where Trailing == EmptyView {
         self.title = title
         self.subtitle = subtitle
@@ -204,6 +207,7 @@ struct TrackListHeader<Trailing: View>: View {
         self.playAction = playAction
         self.isPlayDisabled = isPlayDisabled
         self.trailing = nil
+        self.showsSidebar = showsSidebar
     }
 
     // With track count + trailing content, no sort options
@@ -243,8 +247,27 @@ struct TrackListHeader<Trailing: View>: View {
         self.trailing = nil
     }
 
+    private func sidebarButtonTitle(isShown: Bool) -> String {
+        isShown ? String(localized: "Hide sidebar") : String(localized: "Show sidebar")
+    }
+
     var body: some View {
         ListHeader(opaque: true) {
+            if let showsSidebar {
+                Button {
+                    withAnimation(.easeInOut(duration: AnimationDuration.standardDuration)) {
+                        showsSidebar.wrappedValue.toggle()
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(sidebarButtonTitle(isShown: showsSidebar.wrappedValue))
+                .accessibilityLabel(sidebarButtonTitle(isShown: showsSidebar.wrappedValue))
+            }
+
             if let playAction {
                 Button(action: playAction) {
                     Image(systemName: "play.circle")

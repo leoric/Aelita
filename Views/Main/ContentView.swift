@@ -45,6 +45,8 @@ struct ContentView: View {
 
     @AppStorage("showFoldersTab")
     private var showFoldersTab = false
+    @AppStorage("showLibrarySidebar")
+    private var showLibrarySidebar = true
     @AppStorage("useArtworkColors")
     private var useArtworkColors = true
     @AppStorage("tintNowPlayingBackground")
@@ -324,6 +326,7 @@ struct ContentView: View {
                 leftMinWidth: selectedTab == .library
                     ? SplitViewConstants.librarySidebarMinWidth
                     : SplitViewConstants.leftSidebarMinWidth,
+                isLeftCollapsed: selectedTab == .library && !showLibrarySidebar,
                 left: {
                     leftSidebar
                 },

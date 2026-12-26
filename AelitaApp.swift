@@ -41,6 +41,9 @@ struct AelitaApp: App {
     
     @AppStorage("showFoldersTab")
     private var showFoldersTab = false
+
+    @AppStorage("showLibrarySidebar")
+    private var showLibrarySidebar = true
     
     @AppStorage("closeToMenubar")
     private var closeToMenubar = true
@@ -599,6 +602,7 @@ extension AelitaApp {
             Divider()
             focusSearchMenuItem()
             foldersTabToggle()
+            librarySidebarToggle()
             miniPlayerOnTopToggle()
         }
     }
@@ -625,6 +629,13 @@ extension AelitaApp {
         .keyboardShortcut("f", modifiers: [.command, .option, .shift])
     }
     
+    private func librarySidebarToggle() -> some View {
+        Toggle(isOn: $showLibrarySidebar) {
+            Text("Library Sidebar")
+        }
+        .keyboardShortcut("s", modifiers: [.command, .control])
+    }
+
     // MARK: - Help Menu Commands
     
     @CommandsBuilder
