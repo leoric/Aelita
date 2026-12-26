@@ -272,7 +272,7 @@ struct HomeView: View {
             switch filterType {
             case .artists:
                 loadPinnedArtistOrAlbumEntity(item, filterType: filterType, filterValue: filterValue)
-            case .albums:
+            case .albums, .singlesAndEPs:
                 loadPinnedArtistOrAlbumEntity(item, filterType: filterType, filterValue: filterValue)
             case .albumArtists, .composers:
                 pinnedEntity = buildArtistEntityForPerson(name: filterValue)
@@ -303,7 +303,7 @@ struct HomeView: View {
             switch filterType {
             case .artists:
                 pinnedEntity = libraryManager.cachedArtistEntities.first { $0.name == filterValue }
-            case .albums:
+            case .albums, .singlesAndEPs:
                 // Match the exact album by id (titles aren't unique); legacy nil falls back to title.
                 if let albumId = item.albumId {
                     pinnedEntity = libraryManager.cachedAlbumEntities.first { $0.albumId == albumId }

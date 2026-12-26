@@ -12,7 +12,7 @@ class Album: Identifiable, ObservableObject, FetchableRecord, PersistableRecord 
     // Album metadata
     @Published var releaseDate: String?
     var releaseYear: Int?
-    var albumType: String? // 'album', 'single', 'ep', 'compilation'
+    var albumType: String? // Manual `ReleaseType` override; nil means automatic
     var totalTracks: Int?
     var totalDiscs: Int?
 
@@ -170,6 +170,59 @@ class Album: Identifiable, ObservableObject, FetchableRecord, PersistableRecord 
     static let tracks = hasMany(Track.self, using: ForeignKey(["album_id"]))
     static let albumArtists = hasMany(AlbumArtist.self)
     static let artists = hasMany(Artist.self, through: albumArtists, using: AlbumArtist.artist)
+}
+
+// MARK: - Release Type
+
+enum ReleaseType: String, CaseIterable {
+    case album
+    case ep
+    case single
+
+    var displayName: String {
+        switch self {
+        case .album: return String(localized: "Album")
+        case .ep: return String(localized: "EP")
+        case .single: return String(localized: "Single")
+        }
+    }
+
+    /// Whether releases of this type are listed under the given library category.
+    func belongs(in filterType: LibraryFilterType) -> Bool {
+        filterType == .singlesAndEPs ? self != .album : self == .album
+    }
+
+    /// A manual choice wins, then the file's release type tag, then a title suffix.
+    static func resolve(override: String?, tag: String?, title: String) -> ReleaseType {
+        if let override, let type = ReleaseType(rawValue: override) { return type }
+        return ReleaseType(tag: tag) ?? ReleaseType(title: title) ?? .album
+    }
+
+    /// Reads values such as "ep", "single" or "album; compilation". Nil if none is recognised.
+    init?(tag: String?) {
+        let words = Set((tag ?? "").lowercased().split { !$0.isLetter }.map(String.init))
+        if words.contains("ep") {
+            self = .ep
+        } else if words.contains("single") {
+            self = .single
+        } else if words.contains("album") {
+            self = .album
+        } else {
+            return nil
+        }
+    }
+
+    /// The " - Single" / " - EP" convention used by several stores.
+    init?(title: String) {
+        let title = title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if [" - ep", " (ep)", " [ep]", " ep"].contains(where: title.hasSuffix) {
+            self = .ep
+        } else if [" - single", " (single)", " [single]"].contains(where: title.hasSuffix) {
+            self = .single
+        } else {
+            return nil
+        }
+    }
 }
 
 // MARK: - Equatable

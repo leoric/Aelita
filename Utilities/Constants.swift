@@ -75,6 +75,7 @@ enum Icons {
     static let person2CropSquareStackFill = "person.2.crop.square.stack.fill"
     static let person2Wave2Fill = "person.2.wave.2.fill"
     static let opticalDiscFill = "opticaldisc.fill"
+    static let squareStackFill = "square.stack.fill"
     static let calendarBadgeClock = "calendar.badge.clock"
     static let calendarCircleFill = "calendar.circle.fill"
     static let radioFill = "radio.fill"

@@ -72,7 +72,7 @@ struct EntityPlaybackMenu {
         var tracks = libraryManager.getTracksBy(filterType: filterType, value: value, albumId: albumId)
         libraryManager.databaseManager.populateAlbumArtworkForTracks(&tracks)
 
-        if filterType == .albums {
+        if filterType.isAlbumBased {
             return tracks.sorted(using: Track.albumSortOrder)
         }
         if filterType.usesMultiArtistParsing {

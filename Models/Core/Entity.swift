@@ -124,6 +124,9 @@ struct AlbumEntity: Entity {
     let duration: Double?
     let artistName: String?
     let dateAdded: Date?
+    var releaseType: ReleaseType = .album
+    /// True when the user chose `releaseType` by hand.
+    var isReleaseTypeManual = false
 
     var displayName: String { LibraryFilterType.albums.localizedDisplay(name) }
 
@@ -154,7 +157,9 @@ struct AlbumEntity: Entity {
         year: String? = nil,
         duration: Double? = nil,
         artistName: String? = nil,
-        dateAdded: Date? = nil
+        dateAdded: Date? = nil,
+        releaseType: ReleaseType = .album,
+        isReleaseTypeManual: Bool = false
     ) {
         if let albumId = albumId {
             let uuidString = String(format: "00000000-0000-0000-0000-%012d", albumId)
@@ -171,6 +176,8 @@ struct AlbumEntity: Entity {
         self.duration = duration
         self.artistName = artistName
         self.dateAdded = dateAdded
+        self.releaseType = releaseType
+        self.isReleaseTypeManual = isReleaseTypeManual
     }
 }
 

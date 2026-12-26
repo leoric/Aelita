@@ -43,7 +43,7 @@ struct MergeRequest: Identifiable, Equatable {
         case .artists: self.init(kind: .artist, name: name, albumId: nil)
         case .albumArtists: self.init(kind: .albumArtist, name: name, albumId: nil)
         case .composers: self.init(kind: .composer, name: name, albumId: nil)
-        case .albums: self.init(kind: .album, name: name, albumId: albumId)
+        case .albums, .singlesAndEPs: self.init(kind: .album, name: name, albumId: albumId)
         case .genres, .decades, .years: return nil
         }
     }

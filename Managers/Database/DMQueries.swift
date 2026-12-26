@@ -164,7 +164,7 @@ extension DatabaseManager {
                     }
                     return results
 
-                case .albums:
+                case .albums, .singlesAndEPs:
                     // Get from normalized albums table
                     let albums = try Album
                         .select(Album.Columns.title, as: String.self)
@@ -277,7 +277,7 @@ extension DatabaseManager {
                             .fetchAll(db)
                     }
                         
-                case .albums:
+                case .albums, .singlesAndEPs:
                     // Prefer the exact album id (titles aren't unique); fall back to title.
                     if let albumId {
                         tracks = try Track.lightweightRequest()

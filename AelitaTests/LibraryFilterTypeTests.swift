@@ -5,13 +5,27 @@ import Testing
 // Pure properties (no global state).
 @Suite("LibraryFilterType properties")
 struct LibraryFilterTypePropertyTests {
-    @Test("there are seven filter types and raw values round-trip")
+    @Test("there are eight filter types and raw values round-trip")
     func casesAndRawValues() {
-        #expect(LibraryFilterType.allCases.count == 7)
+        #expect(LibraryFilterType.allCases.count == 8)
         for type in LibraryFilterType.allCases {
             #expect(LibraryFilterType(rawValue: type.rawValue) == type)
         }
         #expect(LibraryFilterType(rawValue: "Nope") == nil)
+    }
+
+    @Test("release type: override, then tag, then title", arguments: [
+        (nil, nil, "Revolver", ReleaseType.album),
+        (nil, "ep", "Revolver", .ep),
+        (nil, "single; remix", "Revolver", .single),
+        (nil, "album; compilation", "Hits - Single", .album),
+        (nil, nil, "Help - Single", .single),
+        (nil, nil, "Help - EP", .ep),
+        (nil, nil, "Sleep", .album),
+        ("album", "single", "Help - Single", .album)
+    ] as [(String?, String?, String, ReleaseType)])
+    func releaseType(override: String?, tag: String?, title: String, expected: ReleaseType) {
+        #expect(ReleaseType.resolve(override: override, tag: tag, title: title) == expected)
     }
 
     @Test("stable indexes follow declaration order and are unique")
@@ -22,6 +36,7 @@ struct LibraryFilterTypePropertyTests {
     @Test("database columns", arguments: [
         (LibraryFilterType.artists, "artist"),
         (LibraryFilterType.albums, "album"),
+        (LibraryFilterType.singlesAndEPs, "album"),
         (LibraryFilterType.albumArtists, "album_artist"),
         (LibraryFilterType.composers, "composer"),
         (LibraryFilterType.genres, "genre"),

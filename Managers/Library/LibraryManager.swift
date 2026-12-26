@@ -400,8 +400,16 @@ class LibraryManager: ObservableObject {
             return databaseManager.getAlbumArtistFilterItems()
         case .composers:
             return databaseManager.getComposerFilterItems()
-        case .albums:
-            return databaseManager.getAlbumFilterItems()
+        case .albums, .singlesAndEPs:
+            let types = databaseManager.getReleaseTypes()
+            return databaseManager.getAlbumFilterItems().compactMap { item in
+                let type = item.albumId.flatMap { types[$0] } ?? .album
+                guard type.belongs(in: filterType) else { return nil }
+                return LibraryFilterItem(
+                    name: item.name, count: item.count, filterType: filterType,
+                    albumId: item.albumId, releaseType: type
+                )
+            }
         case .genres:
             return databaseManager.getGenreFilterItems()
         case .decades:

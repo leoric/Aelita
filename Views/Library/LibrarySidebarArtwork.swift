@@ -30,7 +30,7 @@ struct LibrarySidebarArtworkIndex {
         // The "All" row stands for no single album or person.
         guard !item.filterName.isEmpty else { return nil }
 
-        if item.filterType == .albums {
+        if item.filterType.isAlbumBased {
             if let albumId = item.albumId { return albumsByID[albumId] }
             return albumsByName[item.filterName]
         }

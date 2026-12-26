@@ -3,6 +3,7 @@ import Foundation
 enum LibraryFilterType: String, CaseIterable {
     case artists = "Artists"
     case albums = "Albums"
+    case singlesAndEPs = "Singles & EPs"
     case albumArtists = "Album Artists"
     case composers = "Composers"
     case genres = "Genres"
@@ -11,10 +12,16 @@ enum LibraryFilterType: String, CaseIterable {
 
     // MARK: - Computed Props
 
+    /// Both categories list rows of the `albums` table.
+    var isAlbumBased: Bool { self == .albums || self == .singlesAndEPs }
+
+    /// The type an individual row is pinned and merged as.
+    var itemType: LibraryFilterType { self == .singlesAndEPs ? .albums : self }
+
     var databaseColumn: String {
         switch self {
         case .artists: return "artist"
-        case .albums: return "album"
+        case .albums, .singlesAndEPs: return "album"
         case .albumArtists: return "album_artist"
         case .composers: return "composer"
         case .genres: return "genre"
@@ -27,11 +34,12 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return 0
         case .albums: return 1
-        case .albumArtists: return 2
-        case .composers: return 3
-        case .genres: return 4
-        case .decades: return 5
-        case .years: return 6
+        case .singlesAndEPs: return 2
+        case .albumArtists: return 3
+        case .composers: return 4
+        case .genres: return 5
+        case .decades: return 6
+        case .years: return 7
         }
     }
 
@@ -39,6 +47,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return "Unknown Artist"
         case .albums: return "Unknown Album"
+        case .singlesAndEPs: return "Unknown Singles & EP"
         case .albumArtists: return "Unknown Album Artist"
         case .composers: return "Unknown Composer"
         case .genres: return "Unknown Genre"
@@ -51,6 +60,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "Artist")
         case .albums: return String(localized: "Album")
+        case .singlesAndEPs: return String(localized: "Single or EP")
         case .albumArtists: return String(localized: "Album Artist")
         case .composers: return String(localized: "Composer")
         case .genres: return String(localized: "Genre")
@@ -66,6 +76,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "Artists")
         case .albums: return String(localized: "Albums")
+        case .singlesAndEPs: return String(localized: "Singles & EPs")
         case .albumArtists: return String(localized: "Album Artists")
         case .composers: return String(localized: "Composers")
         case .genres: return String(localized: "Genres")
@@ -81,6 +92,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "Unknown Artist")
         case .albums: return String(localized: "Unknown Album")
+        case .singlesAndEPs: return String(localized: "Unknown Single or EP")
         case .albumArtists: return String(localized: "Unknown Album Artist")
         case .composers: return String(localized: "Unknown Composer")
         case .genres: return String(localized: "Unknown Genre")
@@ -102,6 +114,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "All Artists")
         case .albums: return String(localized: "All Albums")
+        case .singlesAndEPs: return String(localized: "All Singles & EPs")
         case .albumArtists: return String(localized: "All Album Artists")
         case .composers: return String(localized: "All Composers")
         case .genres: return String(localized: "All Genres")
@@ -115,6 +128,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "\(count) artists")
         case .albums: return String(localized: "\(count) albums")
+        case .singlesAndEPs: return String(localized: "\(count) singles and EPs")
         case .albumArtists: return String(localized: "\(count) album artists")
         case .composers: return String(localized: "\(count) composers")
         case .genres: return String(localized: "\(count) genres")
@@ -127,6 +141,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "Filter Artists...")
         case .albums: return String(localized: "Filter Albums...")
+        case .singlesAndEPs: return String(localized: "Filter Singles & EPs...")
         case .albumArtists: return String(localized: "Filter Album Artists...")
         case .composers: return String(localized: "Filter Composers...")
         case .genres: return String(localized: "Filter Genres...")
@@ -139,6 +154,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return Icons.person2Fill
         case .albums: return Icons.opticalDiscFill
+        case .singlesAndEPs: return Icons.squareStackFill
         case .albumArtists: return Icons.person2CropSquareStackFill
         case .composers: return Icons.person2Wave2Fill
         case .genres: return Icons.musicPagesFill
@@ -151,6 +167,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return Icons.personFill
         case .albums: return Icons.opticalDiscFill
+        case .singlesAndEPs: return Icons.squareStackFill
         case .albumArtists: return Icons.person2CropSquareStackFill
         case .composers: return Icons.person2Wave2Fill
         case .genres: return Icons.musicPagesFill
@@ -163,6 +180,7 @@ enum LibraryFilterType: String, CaseIterable {
         switch self {
         case .artists: return String(localized: "No artists found in your library")
         case .albums: return String(localized: "No albums found in your library")
+        case .singlesAndEPs: return String(localized: "No singles or EPs found in your library")
         case .albumArtists: return String(localized: "No album artists found in your library")
         case .composers: return String(localized: "No composers found in your library")
         case .genres: return String(localized: "No genres found in your library")
@@ -191,7 +209,7 @@ enum LibraryFilterType: String, CaseIterable {
     func getValue(from track: Track) -> String {
         switch self {
         case .artists: return track.artist
-        case .albums: return track.album
+        case .albums, .singlesAndEPs: return track.album
         case .albumArtists: return track.albumArtist ?? ""
         case .composers: return track.composer
         case .genres: return track.genre

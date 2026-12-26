@@ -31,6 +31,10 @@ struct EntityTypeView: View {
             if isLoading {
                 ActivityAnimation(size: .large)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isEmpty && filterType == .singlesAndEPs {
+                Text(filterType.emptyStateMessage)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if isEmpty {
                 NoMusicEmptyStateView(context: .localLibrary)
             } else {
@@ -54,9 +58,9 @@ struct EntityTypeView: View {
             artistEntities = sortedArtists(addingUnknownArtistIfNeeded(to: artists, from: items))
         }
         .onReceive(libraryManager.$cachedAlbumEntities) { albums in
-            guard filterType == .albums, !isLoading else { return }
+            guard filterType.isAlbumBased, !isLoading else { return }
             let items = libraryManager.cachedLibraryFilterItems(for: filterType) ?? []
-            albumEntities = sortedAlbums(addingUnknownAlbumIfNeeded(to: albums, from: items))
+            albumEntities = sortedAlbums(addingUnknownAlbumIfNeeded(to: releases(in: albums), from: items))
         }
         .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
             refreshGeneration += 1
@@ -67,7 +71,7 @@ struct EntityTypeView: View {
 
     private var header: some View {
         TrackListHeader(title: filterType.pluralDisplayName, trackCount: entityCount) {
-            if filterType == .artists || filterType == .albums {
+            if filterType == .artists || filterType.isAlbumBased {
                 SearchInputField(
                     text: $filterText,
                     placeholder: filterType.filterPlaceholder,
@@ -76,7 +80,7 @@ struct EntityTypeView: View {
                 .frame(width: 160)
             }
 
-            if filterType == .albums {
+            if filterType.isAlbumBased {
                 albumSortMenu
             } else {
                 SortDirectionButton(ascending: $entitySortAscending)
@@ -137,7 +141,7 @@ struct EntityTypeView: View {
                 onSelectEntity: { onSelectEntity($0, filterType == .artists ? nil : roleCarrier(for: $0.name)) },
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
-        case .albums:
+        case .albums, .singlesAndEPs:
             EntityGridView(
                 entities: matchingFilter(albumEntities),
                 onSelectEntity: { onSelectEntity($0, nil) },
@@ -178,7 +182,7 @@ struct EntityTypeView: View {
     private var entityCount: Int {
         switch filterType {
         case .artists, .albumArtists, .composers: return artistEntities.count
-        case .albums: return albumEntities.count
+        case .albums, .singlesAndEPs: return albumEntities.count
         case .genres, .decades, .years: return categoryEntities.count
         }
     }
@@ -203,12 +207,12 @@ struct EntityTypeView: View {
                 from: items
             ))
 
-        case .albums:
+        case .albums, .singlesAndEPs:
             await libraryManager.loadEntitiesAsync()
             let items = await libraryManager.libraryFilterItems(for: filterType)
             guard !Task.isCancelled else { return }
             albumEntities = sortedAlbums(addingUnknownAlbumIfNeeded(
-                to: libraryManager.cachedAlbumEntities,
+                to: releases(in: libraryManager.cachedAlbumEntities),
                 from: items
             ))
 
@@ -239,6 +243,10 @@ struct EntityTypeView: View {
         return entities + [ArtistEntity(name: unknown.name, trackCount: unknown.count)]
     }
 
+    private func releases(in albums: [AlbumEntity]) -> [AlbumEntity] {
+        albums.filter { $0.releaseType.belongs(in: filterType) }
+    }
+
     private func addingUnknownAlbumIfNeeded(
         to entities: [AlbumEntity],
         from items: [LibraryFilterItem]
@@ -255,7 +263,7 @@ struct EntityTypeView: View {
         switch filterType {
         case .artists, .albumArtists, .composers:
             artistEntities = sortedArtists(artistEntities)
-        case .albums:
+        case .albums, .singlesAndEPs:
             albumEntities = sortedAlbums(albumEntities)
         case .genres, .decades, .years:
             categoryEntities = sortedCategories(categoryEntities)

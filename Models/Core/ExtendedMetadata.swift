@@ -27,6 +27,9 @@ struct ExtendedMetadata: Codable {
     var remixer: String?
     var performer: [String: String]?
 
+    // Release kind as tagged, e.g. "album", "ep", "single"
+    var releaseType: String?
+
     // Publishing/Label info
     var label: String?
     var publisher: String?

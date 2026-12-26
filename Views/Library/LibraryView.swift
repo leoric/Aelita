@@ -78,9 +78,10 @@ struct LibraryView: View {
     // MARK: - Helper Methods
 
     private func processPendingFilter() {
-        guard let request = pendingFilter else { return }
+        guard let original = pendingFilter else { return }
         
         pendingFilter = nil
+        let request = libraryManager.routedToReleaseCategory(original)
         selectedFilterType = request.filterType
         pendingSelection = request
     }
@@ -211,7 +212,7 @@ struct LibraryView: View {
 
     private var usesAlbumPresentation: Bool {
         libraryManager.globalSearchText.isEmpty
-            && selectedFilterType == .albums
+            && selectedFilterType.isAlbumBased
             && selectedFilterItem?.isAllItem == false
     }
 
@@ -280,6 +281,11 @@ struct LibraryView: View {
                 tracks = tracks.filter { track in
                     selectedFilterType.trackMatches(track, filterValue: filterItem.name)
                 }
+            }
+
+            // The album "All" row keeps showing every result.
+            if selectedFilterType == .singlesAndEPs || selectedFilterItem?.isAllItem == false {
+                tracks = libraryManager.releaseTracks(tracks, in: selectedFilterType)
             }
 
             cachedFilteredTracks = tracks

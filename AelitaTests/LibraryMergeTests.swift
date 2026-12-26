@@ -30,7 +30,7 @@ extension SharedState {
             #expect(manager.pendingMergeRequest == request)
         }
 
-        @Test("artist and album entities get a merge item after the pin item")
+        @Test("artist and album entities get a merge item")
         func entityMenuItems() throws {
             let (_, manager) = try fresh()
 
@@ -39,8 +39,8 @@ extension SharedState {
             #expect(menuTitle(artist[1]) == mergeTitle)
 
             let album = manager.contextMenuItems(for: AlbumEntity(name: "Revolver", tracks: []))
-            #expect(album.count == 2)
-            #expect(menuTitle(album[1]) == mergeTitle)
+            #expect(album.count == 3)
+            #expect(menuTitle(album[2]) == mergeTitle)
         }
 
         @Test("placeholders and categories cannot be merged")
@@ -62,7 +62,7 @@ extension SharedState {
             #expect(manager.contextMenuItems(filterType: .artists, filterValue: "Beatles").count == 2)
             #expect(manager.contextMenuItems(filterType: .albumArtists, filterValue: "Beatles").count == 2)
             #expect(manager.contextMenuItems(filterType: .composers, filterValue: "Lennon").count == 2)
-            #expect(manager.contextMenuItems(filterType: .albums, filterValue: "Revolver", albumId: 4).count == 2)
+            #expect(manager.contextMenuItems(filterType: .albums, filterValue: "Revolver", albumId: 4).count == 3)
 
             #expect(manager.contextMenuItems(filterType: .genres, filterValue: "Rock").count == 1)
             #expect(manager.contextMenuItems(filterType: .decades, filterValue: "1960s").count == 1)
@@ -74,7 +74,7 @@ extension SharedState {
         func mergeItemOpensRequest() throws {
             let (_, manager) = try fresh()
 
-            press(manager.contextMenuItems(filterType: .albums, filterValue: "Revolver", albumId: 4)[1])
+            press(manager.contextMenuItems(filterType: .albums, filterValue: "Revolver", albumId: 4)[2])
             #expect(manager.pendingMergeRequest?.kind == .album)
             #expect(manager.pendingMergeRequest?.name == "Revolver")
             #expect(manager.pendingMergeRequest?.albumId == 4)

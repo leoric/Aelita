@@ -223,7 +223,8 @@ enum TrackContextMenu {
     private static func createGoToMenu(for track: Track) -> ContextMenuItem {
         var goToItems: [ContextMenuItem] = []
         
-        for filterType in LibraryFilterType.allCases {
+        // "Albums" covers singles and EPs too; the library routes to the right category.
+        for filterType in LibraryFilterType.allCases where filterType != .singlesAndEPs {
             if filterType.usesMultiArtistParsing {
                 goToItems.append(contentsOf: createMultiValueFilterItems(
                     for: track,

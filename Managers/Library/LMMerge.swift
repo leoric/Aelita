@@ -34,17 +34,58 @@ extension LibraryManager {
     /// Pin + (when mergeable) "Merge with…" items for a Home-grid entity.
     func contextMenuItems(for entity: any Entity) -> [ContextMenuItem] {
         var items = [createPinContextMenuItem(for: entity)]
+        if let album = entity as? AlbumEntity, album.name != LibraryFilterType.albums.unknownPlaceholder {
+            items.append(releaseTypeMenuItem(title: album.name, albumId: album.albumId))
+        }
         if let merge = createMergeContextMenuItem(for: entity) { items.append(merge) }
         return items
     }
 
     /// Pin + (when mergeable) "Merge with…" items for a Library-sidebar filter item.
     func contextMenuItems(filterType: LibraryFilterType, filterValue: String, albumId: Int64? = nil) -> [ContextMenuItem] {
+        let filterType = filterType.itemType
         var items = [createPinContextMenuItem(for: filterType, filterValue: filterValue, albumId: albumId)]
+        if filterType == .albums, filterValue != filterType.unknownPlaceholder {
+            items.append(releaseTypeMenuItem(title: filterValue, albumId: albumId))
+        }
         if let merge = createMergeContextMenuItem(filterType: filterType, filterValue: filterValue, albumId: albumId) {
             items.append(merge)
         }
         return items
+    }
+
+    private func releaseTypeMenuItem(title: String, albumId: Int64?) -> ContextMenuItem {
+        // Read from the cache: menus can be built for every tile, so no queries here.
+        let album = albumEntities.first { albumId == nil ? $0.name == title : $0.albumId == albumId }
+        let current = album.flatMap { $0.isReleaseTypeManual ? $0.releaseType : nil }
+
+        func option(_ name: String, _ type: ReleaseType?) -> ContextMenuItem {
+            let isCurrent = album != nil && current == type
+            return .button(title: isCurrent ? "✓ \(name)" : name, role: nil) {
+                Task { await self.setReleaseType(type, title: title, albumId: albumId) }
+            }
+        }
+
+        let items = [option(String(localized: "Automatic"), nil), .divider]
+            + ReleaseType.allCases.map { option($0.displayName, $0) }
+        return .menu(title: String(localized: "Release Type"), items: items)
+    }
+
+    @MainActor
+    func setReleaseType(_ type: ReleaseType?, title: String, albumId: Int64?) async {
+        guard let id = albumWinnerId(for: MergeRequest(kind: .album, name: title, albumId: albumId)) else { return }
+        do {
+            try await databaseManager.setReleaseType(type, albumId: id)
+            await refreshEntitiesAsync(updateCounts: false)
+            refreshLibraryCategories()
+            NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
+        } catch {
+            Logger.error("Failed to set release type: \(error)")
+            NotificationManager.shared.addMessage(
+                .error,
+                String(localized: "Couldn't change the release type: \(error.localizedDescription)")
+            )
+        }
     }
 
     private func createMergeContextMenuItem(for entity: any Entity) -> ContextMenuItem? {

@@ -94,6 +94,47 @@ extension DatabaseManager {
         }
     }
 
+    // MARK: - Release Types
+
+    private func releaseTypes(in db: Database) throws -> [Int64: (type: ReleaseType, isManual: Bool)] {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT
+                albums.id,
+                albums.title,
+                albums.album_type,
+                (SELECT json_extract(tracks.extended_metadata, '$.releaseType')
+                 FROM tracks
+                 WHERE tracks.album_id = albums.id
+                   AND json_extract(tracks.extended_metadata, '$.releaseType') IS NOT NULL
+                 LIMIT 1) AS release_tag
+            FROM albums
+            """)
+        return Dictionary(uniqueKeysWithValues: rows.map { row in
+            let id: Int64 = row["id"]
+            let override: String? = row["album_type"]
+            let type = ReleaseType.resolve(override: override, tag: row["release_tag"], title: row["title"])
+            return (id, (type: type, isManual: override.flatMap { ReleaseType(rawValue: $0) } != nil))
+        })
+    }
+
+    func getReleaseTypes() -> [Int64: ReleaseType] {
+        do {
+            return try dbQueue.read { db in try releaseTypes(in: db).mapValues { $0.type } }
+        } catch {
+            Logger.error("Failed to get release types: \(error)")
+            return [:]
+        }
+    }
+
+    /// Pass nil to go back to automatic detection.
+    func setReleaseType(_ type: ReleaseType?, albumId: Int64) async throws {
+        _ = try await dbQueue.write { db in
+            try Album
+                .filter(Album.Columns.id == albumId)
+                .updateAll(db, Album.Columns.albumType.set(to: type?.rawValue))
+        }
+    }
+
     /// Get all album entities without N+1 queries
     func getAlbumEntities() -> [AlbumEntity] {
         do {
@@ -155,9 +196,11 @@ extension DatabaseManager {
                 }
                 
                 let albumInfos = try AlbumInfo.fetchAll(db, sql: sql)
+                let types = try releaseTypes(in: db)
                 
                 return albumInfos.map { info in
-                    AlbumEntity(
+                    let release = info.id.flatMap { types[$0] }
+                    return AlbumEntity(
                         name: info.title,
                         trackCount: info.totalTracks,
                         artworkData: info.artworkData,
@@ -165,7 +208,9 @@ extension DatabaseManager {
                         year: info.releaseYear.map { String($0) } ?? "",
                         duration: info.totalDuration,
                         artistName: info.artistName,
-                        dateAdded: info.createdAt
+                        dateAdded: info.createdAt,
+                        releaseType: release?.type ?? .album,
+                        isReleaseTypeManual: release?.isManual ?? false
                     )
                 }
             }

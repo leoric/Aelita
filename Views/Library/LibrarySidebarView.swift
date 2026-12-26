@@ -11,6 +11,8 @@ struct LibrarySidebarView: View {
 
     @State private var searchText = ""
     @State private var sortAscending = true
+    /// Narrows Singles & EPs to one kind; nil shows both.
+    @State private var releaseScope: ReleaseType?
     @State private var sortCache: SortCache?
     @State private var artworkIndex = LibrarySidebarArtworkIndex()
     @State private var artworkGeneration = 0
@@ -27,6 +29,17 @@ struct LibrarySidebarView: View {
         VStack(spacing: 0) {
             // Header with filter type and search
             headerSection
+
+            if selectedFilterType == .singlesAndEPs {
+                Picker("Release Type", selection: $releaseScope) {
+                    Text("All").tag(ReleaseType?.none)
+                    Text("EPs").tag(ReleaseType?.some(.ep))
+                    Text("Singles").tag(ReleaseType?.some(.single))
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(8)
+            }
 
             Divider()
 
@@ -69,6 +82,9 @@ struct LibrarySidebarView: View {
             if let item {
                 SavedLibrarySelection.save(item)
             }
+        }
+        .onChange(of: releaseScope) {
+            updateFilteredItems()
         }
         .onChange(of: searchText) {
             updateFilteredItems()
@@ -116,11 +132,12 @@ struct LibrarySidebarView: View {
         .onChange(of: pendingSelection) { _, request in
             if let request {
                 pendingSelection = nil
+                releaseScope = nil
                 
                 let allItems = libraryManager.getLibraryFilterItems(for: selectedFilterType)
                 
                 let matchingItem = allItems.first { item in
-                    if selectedFilterType == .albums, let albumId = request.albumId {
+                    if selectedFilterType.isAlbumBased, let albumId = request.albumId {
                         return item.albumId == albumId
                     }
                     if selectedFilterType.usesMultiArtistParsing {
@@ -168,7 +185,7 @@ struct LibrarySidebarView: View {
         let index: LibrarySidebarArtworkIndex
 
         switch selectedFilterType {
-        case .albums:
+        case .albums, .singlesAndEPs:
             await libraryManager.loadEntitiesAsync()
             index = LibrarySidebarArtworkIndex(albums: libraryManager.albumEntities)
         case .artists:
@@ -189,7 +206,7 @@ struct LibrarySidebarView: View {
 
     private func artworkContent(for item: LibrarySidebarItem) -> AnyView? {
         switch item.filterType {
-        case .artists, .albumArtists, .composers, .albums:
+        case .artists, .albumArtists, .composers, .albums, .singlesAndEPs:
             return AnyView(LibrarySidebarArtworkView(
                 data: artworkIndex.data(for: item),
                 icon: item.icon,
@@ -318,9 +335,17 @@ struct LibrarySidebarView: View {
         var items: [LibraryFilterItem]
 
         if !libraryManager.globalSearchText.isEmpty {
-            items = selectedFilterType.getFilterItems(from: libraryManager.searchResults)
+            var tracks = libraryManager.releaseTracks(libraryManager.searchResults, in: selectedFilterType)
+            if selectedFilterType == .singlesAndEPs, let releaseScope {
+                let types = libraryManager.databaseManager.getReleaseTypes()
+                tracks = tracks.filter { $0.albumId.flatMap { types[$0] } == releaseScope }
+            }
+            items = selectedFilterType.getFilterItems(from: tracks)
         } else {
             items = libraryManager.getLibraryFilterItems(for: selectedFilterType)
+            if selectedFilterType == .singlesAndEPs, let releaseScope {
+                items = items.filter { $0.releaseType == releaseScope }
+            }
         }
 
         // Apply local sidebar search filter if present

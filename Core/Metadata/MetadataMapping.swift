@@ -18,6 +18,17 @@ enum MetadataMapping {
         return joined.isEmpty ? fallback : joined
     }
 
+    /// RELEASETYPE, or MusicBrainz's "Album Type" under its per-format spellings.
+    static func releaseType(fromRawTags tags: [String: [String]]) -> String? {
+        let values = tags
+            .filter { key, _ in
+                let name = key.uppercased().filter(\.isLetter)
+                return name.hasSuffix("RELEASETYPE") || name.hasSuffix("MUSICBRAINZALBUMTYPE")
+            }
+            .flatMap(\.value)
+        return values.isEmpty ? nil : values.joined(separator: "; ")
+    }
+
     /// Extracts a 4-digit year (1900-2099) from a date string, or nil if none is
     /// present. Returning nil (rather than "") lets callers assign the result
     /// straight to the optional `year` without an empty-string guard at each site.

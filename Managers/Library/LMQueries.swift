@@ -57,9 +57,33 @@ extension LibraryManager {
         return items
     }
 
+    /// Narrows tracks (e.g. search results) to the releases listed under an album category.
+    func releaseTracks(_ tracks: [Track], in filterType: LibraryFilterType) -> [Track] {
+        guard filterType.isAlbumBased else { return tracks }
+        let types = databaseManager.getReleaseTypes()
+        return tracks.filter { track in
+            (track.albumId.flatMap { types[$0] } ?? .album).belongs(in: filterType)
+        }
+    }
+
+    /// Sends a "go to album" request to whichever category lists that release.
+    func routedToReleaseCategory(_ request: LibraryFilterRequest) -> LibraryFilterRequest {
+        guard request.filterType.isAlbumBased,
+              let albumId = albumWinnerId(for: MergeRequest(kind: .album, name: request.value, albumId: request.albumId))
+        else { return request }
+        let type = databaseManager.getReleaseTypes()[albumId] ?? .album
+        return LibraryFilterRequest(
+            filterType: type == .album ? .albums : .singlesAndEPs,
+            value: request.value,
+            albumId: albumId
+        )
+    }
+
     func libraryFilterTrackCount(for filterType: LibraryFilterType, value: String, albumId: Int64? = nil) -> Int {
-        let items = getLibraryFilterItems(for: filterType)
+        var items = getLibraryFilterItems(for: filterType)
         if filterType == .albums, let albumId {
+            // A pinned release may be listed under Singles & EPs.
+            items += getLibraryFilterItems(for: .singlesAndEPs)
             return items.first { $0.albumId == albumId }?.count ?? 0
         }
         return items.first { $0.name == value }?.count ?? 0

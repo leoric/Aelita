@@ -121,6 +121,7 @@ struct CrescendoMetadataReader: MetadataReader {
     }
 
     private func map(extended source: CrescendoMetadata, into metadata: inout TrackMetadata) {
+        metadata.extended.releaseType = MetadataMapping.releaseType(fromRawTags: source.rawTags)
         metadata.extended.isrc = source.isrc
         metadata.extended.barcode = source.barcode
         metadata.extended.catalogNumber = source.catalogNumber
