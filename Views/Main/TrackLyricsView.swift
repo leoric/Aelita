@@ -63,6 +63,9 @@ struct TrackLyricsContent: View {
     @State private var currentLineIndex: Int = -1
     @State private var hasTimedLyrics: Bool = false
     @State private var isHoveringLyrics = false
+    /// Right after a click-to-seek the engine can still report the old position, which
+    /// would flash the previous line. The clock is ignored until this time.
+    @State private var seekSettlesAt = Date.distantPast
 
     /// 20 Hz local playhead. The published `currentTime` only ticks twice a second
     /// while lyrics are visible, which left the highlight visibly behind the vocal;
@@ -110,7 +113,7 @@ struct TrackLyricsContent: View {
         // While playing, poll the engine clock at 20 Hz so line changes land on the
         // timestamp instead of waiting for the next 500 ms progress publication.
         .onReceive(lyricClock) { _ in
-            guard playbackManager.isPlaying else { return }
+            guard playbackManager.isPlaying, Date() >= seekSettlesAt else { return }
             updateCurrentLine(for: playbackManager.actualCurrentTime)
         }
         .onChange(of: playbackManager.isPlaying) { _, isPlaying in
@@ -173,14 +176,32 @@ struct TrackLyricsContent: View {
     private var lyricsContent: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: scaledFontSize * 0.9) {
+                // Rows carry their own padding (the hover highlight), so less space between.
+                VStack(spacing: scaledFontSize * 0.4) {
                     ForEach(Array(lyricLines.enumerated()), id: \.offset) { index, line in
-                        lyricRow(index: index, line: line)
+                        LyricLineRow(
+                            line: line,
+                            isActive: hasTimedLyrics && currentLineIndex == index,
+                            isSeekable: hasTimedLyrics
+                                && !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                            fontSize: scaledFontSize,
+                            translationFontSize: translationFontSize,
+                            lineSpacing: 4 * lyricsTextSize.scale,
+                            activeColor: activeColor,
+                            inactiveColor: inactiveColor
+                        ) {
+                            seek(to: index)
+                        }
+                        .id(index)
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)
-                .textSelection(.enabled)
+                // Timed lines are buttons; selecting text stays for untimed lyrics.
+                .if(!hasTimedLyrics) { view in
+                    view.textSelection(.enabled)
+                }
             }
             .scrollIndicators(.never)
             .onAppear {
@@ -217,49 +238,11 @@ struct TrackLyricsContent: View {
         .onHover { isHoveringLyrics = $0 }
     }
 
-    private func lyricRow(index: Int, line: LyricLine) -> some View {
-        let isActive = hasTimedLyrics && currentLineIndex == index
-        let lyricText = line.text.isEmpty ? " " : line.text
-
-        return VStack(spacing: max(2, scaledFontSize * 0.2)) {
-            // Crossfade the regular and bold copies in place so changing weight never
-            // reflows the row. The translation below stays a single lightweight text.
-            ZStack {
-                Text(lyricText)
-                    .font(.system(size: scaledFontSize))
-                    .foregroundColor(inactiveColor)
-                    .opacity(isActive ? 0.0 : 1.0)
-                    .accessibilityHidden(true)
-
-                Text(lyricText)
-                    .font(.system(size: scaledFontSize, weight: .bold))
-                    .foregroundColor(activeColor)
-                    .opacity(isActive ? 1.0 : 0.0)
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-            }
-
-            if let translation = line.translation, !translation.isEmpty {
-                Text(translation)
-                    .font(.system(size: translationFontSize))
-                    .foregroundColor(isActive ? activeColor.opacity(0.85) : inactiveColor)
-                    .allowsHitTesting(false)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .lineSpacing(4 * lyricsTextSize.scale)
-        .padding(.vertical, 1)
-        .animation(.easeOut(duration: 0.12), value: isActive)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel(for: line))
-        .id(index)
-    }
-
-    private func accessibilityLabel(for line: LyricLine) -> String {
-        guard let translation = line.translation, !translation.isEmpty else {
-            return line.text
-        }
-        return "\(line.text), \(translation)"
+    private func seek(to index: Int) {
+        guard lyricLines.indices.contains(index) else { return }
+        seekSettlesAt = Date().addingTimeInterval(0.3)
+        playbackManager.seekTo(time: max(0, lyricLines[index].startTime))
+        currentLineIndex = index
     }
 
     private func scrollToCurrentLine(_ proxy: ScrollViewProxy) {
@@ -402,5 +385,94 @@ struct TrackLyricsContent: View {
         }
 
         return result
+    }
+}
+
+// MARK: - Lyric Line Row
+
+private struct LyricLineRow: View {
+    let line: LyricLine
+    let isActive: Bool
+    let isSeekable: Bool
+    let fontSize: CGFloat
+    let translationFontSize: CGFloat
+    let lineSpacing: CGFloat
+    let activeColor: Color
+    let inactiveColor: Color
+    let onSeek: () -> Void
+
+    @State private var isHovered = false
+
+    private var displayText: String {
+        line.text.isEmpty ? " " : line.text
+    }
+
+    private var highlightHover: Bool {
+        isSeekable && isHovered
+    }
+
+    private var accessibilityText: String {
+        guard let translation = line.translation, !translation.isEmpty else {
+            return line.text
+        }
+        return "\(line.text), \(translation)"
+    }
+
+    var body: some View {
+        if isSeekable {
+            Button(action: onSeek) {
+                rowContent
+                    .background(
+                        RoundedRectangle(cornerRadius: fontSize * 0.5, style: .continuous)
+                            .fill(highlightHover ? activeColor.opacity(0.08) : .clear)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .onHover { isHovered = $0 }
+            .animation(.easeInOut(duration: 0.15), value: isHovered)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityHint(String(localized: "Seek to this line"))
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+        } else {
+            rowContent
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityText)
+        }
+    }
+
+    private var rowContent: some View {
+        VStack(spacing: max(2, fontSize * 0.2)) {
+            // Crossfade the regular and bold copies in place so changing weight never
+            // reflows the row. The translation below stays a single lightweight text.
+            ZStack {
+                Text(displayText)
+                    .font(.system(size: fontSize))
+                    .foregroundColor(highlightHover ? activeColor : inactiveColor)
+                    .opacity(isActive ? 0.0 : 1.0)
+                    .accessibilityHidden(true)
+
+                Text(displayText)
+                    .font(.system(size: fontSize, weight: .bold))
+                    .foregroundColor(activeColor)
+                    .opacity(isActive ? 1.0 : 0.0)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+
+            if let translation = line.translation, !translation.isEmpty {
+                Text(translation)
+                    .font(.system(size: translationFontSize))
+                    .foregroundColor(isActive ? activeColor.opacity(0.85) : inactiveColor)
+                    .allowsHitTesting(false)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .lineSpacing(lineSpacing)
+        .animation(.easeOut(duration: 0.12), value: isActive)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, fontSize * 0.75)
+        .padding(.vertical, fontSize * 0.25)
     }
 }
