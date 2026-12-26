@@ -87,12 +87,9 @@ enum LyricsLoader {
             return lrcResult
         }
         
-        // Plain text: split by newlines, each line with startTime=0
-        let lines = raw.components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .map { LyricLine(text: $0, startTime: 0, endTime: nil) }
-        return lines
+        // Plain text: pair alternating original/translation scripts when the file
+        // clearly follows a bilingual pattern, otherwise keep one line per row.
+        return LyricLine.parsePlainText(from: raw)
     }
     
     private static func utf16Encoding(of data: Data) -> String.Encoding? {

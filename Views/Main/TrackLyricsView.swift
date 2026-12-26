@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 struct TrackLyricsView: View {
@@ -63,8 +64,18 @@ struct TrackLyricsContent: View {
     @State private var hasTimedLyrics: Bool = false
     @State private var isHoveringLyrics = false
 
+    /// 20 Hz local playhead. The published `currentTime` only ticks twice a second
+    /// while lyrics are visible, which left the highlight visibly behind the vocal;
+    /// reading the engine's live position on a short timer removes that lag without
+    /// republishing progress at 20 Hz (the progress bar keeps its own cadence).
+    @State private var lyricClock = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
+
     private var currentTrack: Track? {
         playbackManager.currentTrack
+    }
+
+    private var translationFontSize: CGFloat {
+        max(11, scaledFontSize * 0.72)
     }
 
     var body: some View {
@@ -79,8 +90,8 @@ struct TrackLyricsContent: View {
         }
         .onAppear {
             loadLyricsForCurrentTrack()
-            // Sample the playhead at 0.5s while lyrics are on screen for tight
-            // line highlighting; the rate drops back to 1s when this view closes.
+            // Keep the progress bar's fine cadence while lyrics are on screen; the
+            // lyric rows themselves now use `lyricClock` below.
             playbackManager.setFineProgressSampling(true)
         }
         .onDisappear {
@@ -89,9 +100,22 @@ struct TrackLyricsContent: View {
         .onChange(of: playbackManager.currentTrack?.id) { _, _ in
             loadLyricsForCurrentTrack()
         }
-        // Listen for playback time changes and update the current line in real time.
+        // Paused / restored-position updates still arrive here. While playing, the
+        // 20 Hz engine clock below is the source of truth; the published value can be
+        // up to 500 ms stale and would briefly revert a line that just advanced.
         .onReceive(playbackManager.playbackProgressState.$currentTime) { newTime in
+            guard !playbackManager.isPlaying else { return }
             updateCurrentLine(for: newTime)
+        }
+        // While playing, poll the engine clock at 20 Hz so line changes land on the
+        // timestamp instead of waiting for the next 500 ms progress publication.
+        .onReceive(lyricClock) { _ in
+            guard playbackManager.isPlaying else { return }
+            updateCurrentLine(for: playbackManager.actualCurrentTime)
+        }
+        .onChange(of: playbackManager.isPlaying) { _, isPlaying in
+            guard !isPlaying else { return }
+            updateCurrentLine(for: playbackManager.currentTime)
         }
         .onReceive(lyricsStore.$cached) { lyrics in
             guard let lyrics, currentTrack?.id == lyrics.trackId else { return }
@@ -149,32 +173,9 @@ struct TrackLyricsContent: View {
     private var lyricsContent: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: scaledFontSize * 0.7) {
+                VStack(spacing: scaledFontSize * 0.9) {
                     ForEach(Array(lyricLines.enumerated()), id: \.offset) { index, line in
-                        let isActive = hasTimedLyrics && currentLineIndex == index
-                        let lyricText = line.text.isEmpty ? " " : line.text
-
-                        ZStack {
-                            Text(lyricText)
-                                .font(.system(size: scaledFontSize))
-                                .foregroundColor(inactiveColor)
-                                .opacity(isActive ? 0.0 : 1.0)
-                                .accessibilityHidden(true)
-
-                            Text(lyricText)
-                                .font(.system(size: scaledFontSize, weight: .bold))
-                                .foregroundColor(activeColor)
-                                .opacity(isActive ? 1.0 : 0.0)
-                                .accessibilityHidden(true)
-                                .allowsHitTesting(false)
-                        }
-                        .scaleEffect(isActive ? 1.05 : 1.0)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(6 * lyricsTextSize.scale)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(lyricText)
-                        .id(index)
-                        .animation(.smooth(duration: 0.25), value: isActive)
+                        lyricRow(index: index, line: line)
                     }
                 }
                 .padding(20)
@@ -182,9 +183,19 @@ struct TrackLyricsContent: View {
                 .textSelection(.enabled)
             }
             .scrollIndicators(.never)
+            .onAppear {
+                scrollToCurrentLine(proxy)
+            }
+            .onChange(of: lyricLines.count) { _, _ in
+                // The active index is usually set in `apply` after the array lands;
+                // hop once so the first frame is already scrolled to the right line.
+                DispatchQueue.main.async {
+                    scrollToCurrentLine(proxy)
+                }
+            }
             .onChange(of: currentLineIndex) { _, newIndex in
                 guard hasTimedLyrics, newIndex >= 0 else { return }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                     proxy.scrollTo(newIndex, anchor: .center)
                 }
             }
@@ -204,6 +215,56 @@ struct TrackLyricsContent: View {
                 .animation(.easeInOut(duration: AnimationDuration.standardDuration), value: isHoveringLyrics)
         }
         .onHover { isHoveringLyrics = $0 }
+    }
+
+    private func lyricRow(index: Int, line: LyricLine) -> some View {
+        let isActive = hasTimedLyrics && currentLineIndex == index
+        let lyricText = line.text.isEmpty ? " " : line.text
+
+        return VStack(spacing: max(2, scaledFontSize * 0.2)) {
+            // Crossfade the regular and bold copies in place so changing weight never
+            // reflows the row. The translation below stays a single lightweight text.
+            ZStack {
+                Text(lyricText)
+                    .font(.system(size: scaledFontSize))
+                    .foregroundColor(inactiveColor)
+                    .opacity(isActive ? 0.0 : 1.0)
+                    .accessibilityHidden(true)
+
+                Text(lyricText)
+                    .font(.system(size: scaledFontSize, weight: .bold))
+                    .foregroundColor(activeColor)
+                    .opacity(isActive ? 1.0 : 0.0)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+            }
+
+            if let translation = line.translation, !translation.isEmpty {
+                Text(translation)
+                    .font(.system(size: translationFontSize))
+                    .foregroundColor(isActive ? activeColor.opacity(0.85) : inactiveColor)
+                    .allowsHitTesting(false)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .lineSpacing(4 * lyricsTextSize.scale)
+        .padding(.vertical, 1)
+        .animation(.easeOut(duration: 0.12), value: isActive)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel(for: line))
+        .id(index)
+    }
+
+    private func accessibilityLabel(for line: LyricLine) -> String {
+        guard let translation = line.translation, !translation.isEmpty else {
+            return line.text
+        }
+        return "\(line.text), \(translation)"
+    }
+
+    private func scrollToCurrentLine(_ proxy: ScrollViewProxy) {
+        guard hasTimedLyrics, currentLineIndex >= 0 else { return }
+        proxy.scrollTo(currentLineIndex, anchor: .center)
     }
 
     // MARK: - Zoom Controls
@@ -307,25 +368,39 @@ struct TrackLyricsContent: View {
         isLoading = false
         fetchFailed = false
         currentLineIndex = -1
-        updateCurrentLine(for: playbackManager.playbackProgressState.currentTime)
+        updateCurrentLine(for: playbackManager.actualCurrentTime)
     }
 
     /// Determine the current lyric line based on playback time.
-    /// Only executed for timed lyrics; for untimed lyrics this does nothing.
+    ///
+    /// Uses the last line whose start time has passed rather than requiring the
+    /// playhead to be inside `startTime..<endTime`. That keeps the current line
+    /// highlighted through instrumental gaps and avoids a one-frame flicker to -1
+    /// between lines.
     private func updateCurrentLine(for time: TimeInterval) {
         guard hasTimedLyrics, !lyricLines.isEmpty else { return }
 
-        // Prefer precise judgment via endTime; fall back to startTime ≤ time when endTime is nil
-        let newIndex = lyricLines.firstIndex { line in
-            if let end = line.endTime {
-                return time >= line.startTime && time < end
-            } else {
-                return line.startTime <= time
-            }
-        } ?? -1
-
+        let newIndex = lastLineIndex(at: time)
         if newIndex != currentLineIndex {
             currentLineIndex = newIndex
         }
+    }
+
+    private func lastLineIndex(at time: TimeInterval) -> Int {
+        var low = 0
+        var high = lyricLines.count - 1
+        var result = -1
+
+        while low <= high {
+            let middle = (low + high) / 2
+            if lyricLines[middle].startTime <= time {
+                result = middle
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+
+        return result
     }
 }

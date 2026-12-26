@@ -68,12 +68,39 @@ struct LyricsParsingTests {
         #expect(lyrics.map(\.text) == ["Real line"])
     }
 
-    @Test("lines sharing a time share the window and keep their written order")
-    func lrcSharedTimestamps() {
+    @Test("a second line at the same time is the first one's translation")
+    func lrcSameTimeTranslation() {
         let lyrics = LyricLine.parseLRC(from: "[00:10.00]First\n[00:10.00]Second\n[00:20.00]Third")
 
-        #expect(lyrics.map(\.text) == ["First", "Second", "Third"])
-        #expect(lyrics.map(\.endTime) == [20, 20, nil])
+        #expect(lyrics.map(\.text) == ["First", "Third"])
+        #expect(lyrics.map(\.translation) == ["Second", nil])
+        #expect(lyrics.map(\.endTime) == [20, nil])
+    }
+
+    @Test("an untimed line in another script is the translation of the line above")
+    func lrcUntimedTranslation() {
+        let lyrics = LyricLine.parseLRC(from: "[00:01.00]Hello\n你好")
+
+        #expect(lyrics.map(\.text) == ["Hello"])
+        #expect(lyrics.first?.translation == "你好")
+    }
+
+    @Test("a thin space separates a line from its translation")
+    func lrcInlineTranslation() {
+        let lyrics = LyricLine.parseLRC(from: "[00:01.00]Hello\u{2009}你好")
+
+        #expect(lyrics.first?.text == "Hello")
+        #expect(lyrics.first?.translation == "你好")
+    }
+
+    @Test("plain text pairs lines only when the scripts keep alternating")
+    func plainTextPairing() {
+        let bilingual = LyricLine.parsePlainText(from: "Hello\n你好\nGoodbye\n再见")
+        #expect(bilingual.map(\.text) == ["Hello", "Goodbye"])
+        #expect(bilingual.map(\.translation) == ["你好", "再见"])
+
+        let mixed = LyricLine.parsePlainText(from: "Hello\nAgain\n你好\n再见")
+        #expect(mixed.count == 4)
     }
 
     @Test("a lone line has no end time")
