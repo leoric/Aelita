@@ -5382,6 +5382,28 @@
     "Manage…" : {
 
     },
+    "Make Lyrics Larger" : {
+      "comment" : "Tooltip for the button, overlaid on the lyrics view, that increases the lyrics text size.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大歌词"
+          }
+        }
+      }
+    },
+    "Make Lyrics Smaller" : {
+      "comment" : "Tooltip for the button, overlaid on the lyrics view, that decreases the lyrics text size.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小歌词"
+          }
+        }
+      }
+    },
     "Manually" : {
       "localizations" : {
         "zh-Hans" : {
