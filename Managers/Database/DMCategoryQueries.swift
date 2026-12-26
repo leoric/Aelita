@@ -369,12 +369,14 @@ extension DatabaseManager {
                 let duplicateClause = hideDuplicates ? "AND is_duplicate = 0" : ""
                 
                 let sql = """
+                    WITH RECURSIVE \(CategorySQL.genreValues)
                     SELECT
-                        genre as name,
+                        genre_values.name as name,
                         COUNT(*) as track_count
-                    FROM tracks
-                    WHERE \(CategorySQL.knownGenre()) \(duplicateClause)
-                    GROUP BY genre
+                    FROM genre_values
+                    JOIN tracks ON tracks.id = genre_values.track_id
+                    WHERE 1 \(duplicateClause)
+                    GROUP BY genre_values.name
                     
                     UNION ALL
                     

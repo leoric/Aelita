@@ -38,6 +38,36 @@ enum CategorySQL {
         "SUBSTR(\(qualified("year", alias)), 1, 3) || '0s'"
     }
 
+    /// The `genre_values(track_id, name)` table expression: one row per genre of each track,
+    /// with a "Rock; Metal" tag split at the semicolons. Use as `WITH RECURSIVE \(genreValues)`.
+    static var genreValues: String {
+        """
+        genre_split(track_id, name, rest) AS (
+            SELECT id, '', genre || ';' FROM tracks WHERE \(knownGenre())
+            UNION ALL
+            SELECT
+                track_id,
+                TRIM(SUBSTR(rest, 1, INSTR(rest, ';') - 1)),
+                SUBSTR(rest, INSTR(rest, ';') + 1)
+            FROM genre_split
+            WHERE rest != ''
+        ),
+        genre_values(track_id, name) AS (
+            SELECT DISTINCT track_id, name FROM genre_split
+            WHERE name != '' AND name != '\(sentinel(.genres))'
+        )
+        """
+    }
+
+    /// The genres in one tag, matching `genreValues`.
+    static func splitGenres(_ genre: String) -> [String] {
+        var seen = Set<String>()
+        return genre
+            .split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
     static func sentinel(_ filterType: LibraryFilterType) -> String {
         filterType.unknownPlaceholder
     }

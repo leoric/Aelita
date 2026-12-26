@@ -407,33 +407,30 @@ extension DatabaseManager {
     private func buildGenreExpression(rule: SmartPlaylistCriteria.Rule, genres: [Genre]) -> SQLExpression? {
         switch rule.condition {
         case .equals:
-            // Find matching genre by exact name
-            let matchingGenreIds = genres.compactMap { genre -> Int64? in
-                if genre.name == rule.value {
-                    return genre.id
-                }
-                return nil
-            }
-            
-            if !matchingGenreIds.isEmpty {
-                // For now, fall back to denormalized column
-                // This is because we can't easily create complex subqueries without SQL literals
-                return Track.Columns.genre.collating(.nocase) == rule.value
-            }
-            
-            // Fall back to denormalized column
-            return Track.Columns.genre.collating(.nocase) == rule.value
-            
-        case .contains, .startsWith, .endsWith:
-            // For partial matching
+            return anyGenreExpression(pattern: rule.value, comparison: "name = ? COLLATE NOCASE")
+
+        case .startsWith, .endsWith:
             let pattern = buildLikePattern(for: rule.value, condition: rule.condition)
-            
-            // Use denormalized column for genre pattern matching
+            return anyGenreExpression(pattern: pattern, comparison: "name LIKE ?")
+
+        case .contains:
+            // The whole tag contains whatever any one of its genres contains.
+            let pattern = buildLikePattern(for: rule.value, condition: rule.condition)
             return Track.Columns.genre.collating(.nocase).like(pattern)
-            
+
         default:
             return buildStringExpression(column: Track.Columns.genre, rule: rule)
         }
+    }
+
+    /// Tracks where any one of the genres satisfies `comparison`.
+    private func anyGenreExpression(pattern: String, comparison: String) -> SQLExpression {
+        SQL(sql: """
+            id IN (
+                WITH RECURSIVE \(CategorySQL.genreValues)
+                SELECT track_id FROM genre_values WHERE \(comparison)
+            )
+            """, arguments: [pattern]).sqlExpression
     }
     
     private func buildComposerExpression(rule: SmartPlaylistCriteria.Rule, artists: [Artist]) -> SQLExpression? {

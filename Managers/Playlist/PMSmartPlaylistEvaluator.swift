@@ -88,7 +88,9 @@ extension PlaylistManager {
             return evaluateStringRule(track.album, condition: rule.condition, value: rule.value)
             
         case "genre":
-            return evaluateStringRule(track.genre, condition: rule.condition, value: rule.value)
+            return CategorySQL.splitGenres(track.genre).contains {
+                evaluateStringRule($0, condition: rule.condition, value: rule.value)
+            } || evaluateStringRule(track.genre, condition: rule.condition, value: rule.value)
             
         case "year":
             // Handle year as numeric for greater than/less than comparisons

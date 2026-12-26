@@ -179,11 +179,10 @@ extension DatabaseManager {
                     return results
 
                 case .genres:
-                    // Get from normalized genres table
-                    let genres = try Genre
-                        .select(Genre.Columns.name, as: String.self)
-                        .order(Genre.Columns.name)
-                        .fetchAll(db)
+                    let genres = try String.fetchAll(db, sql: """
+                        WITH RECURSIVE \(CategorySQL.genreValues)
+                        SELECT DISTINCT name FROM genre_values ORDER BY name
+                        """)
 
                     // Add "Unknown Genre" if needed
                     var results = genres
@@ -298,8 +297,14 @@ extension DatabaseManager {
                             .filter(Track.Columns.genre == nil || Track.Columns.genre == "" || Track.Columns.genre == value)
                             .fetchAll(db)
                     } else {
+                        // The whole-tag match keeps pins made before tags were split working.
                         tracks = try Track.lightweightRequest()
-                            .filter(Track.Columns.genre == value)
+                            .filter(sql: """
+                                genre = ? OR id IN (
+                                    WITH RECURSIVE \(CategorySQL.genreValues)
+                                    SELECT track_id FROM genre_values WHERE name = ?
+                                )
+                                """, arguments: [value, value])
                             .fetchAll(db)
                     }
                         

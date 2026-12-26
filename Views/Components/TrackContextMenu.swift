@@ -277,6 +277,14 @@ enum TrackContextMenu {
         filterType: LibraryFilterType
     ) -> ContextMenuItem {
         let value = filterType.getValue(from: track)
+        let genres = filterType == .genres ? CategorySQL.splitGenres(value) : []
+        if genres.count > 1 {
+            return .menu(title: filterType.pluralDisplayName, items: genres.map { genre in
+                .button(title: genre) {
+                    postGoToNotification(filterType: filterType, filterValue: genre)
+                }
+            })
+        }
         let displayValue = value.isEmpty ? filterType.unknownPlaceholder : value
 
         // swiftlint:disable:next localized_context_menu_title - dynamic filter category and value

@@ -245,8 +245,10 @@ enum LibraryFilterType: String, CaseIterable {
 
             for track in tracks {
                 let value = getValue(from: track)
-                let normalizedValue = value.isEmpty ? unknownPlaceholder : value
-                itemCounts[normalizedValue, default: 0] += 1
+                let values = self == .genres ? CategorySQL.splitGenres(value) : [value].filter { !$0.isEmpty }
+                for name in values.isEmpty ? [unknownPlaceholder] : values {
+                    itemCounts[name, default: 0] += 1
+                }
             }
 
             return itemCounts.map { name, count in
@@ -292,6 +294,8 @@ enum LibraryFilterType: String, CaseIterable {
             // Handle unknown values
             let value = getValue(from: track)
             return value.isEmpty || value == unknownPlaceholder
+        } else if self == .genres {
+            return track.genre == filterValue || CategorySQL.splitGenres(track.genre).contains(filterValue)
         } else {
             // Exact match
             let value = getValue(from: track)

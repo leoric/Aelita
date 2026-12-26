@@ -528,17 +528,17 @@ private extension DatabaseManager {
 
     func featuredGenres(db: Database, signal: DiscoverSignal, hideDuplicates: Bool, limit: Int) throws -> [DiscoverEntityRow] {
         let duplicateClause = Self.duplicateClause(hideDuplicates, alias: "t")
-        // Grouped on the denormalized column, matching getGenreFilterItems(): the
-        // genres/track_genres tables split "Rock; Metal" into two rows that no other screen
-        // would agree with. The Unknown bucket is excluded as noise.
+        // Split the same way as getGenreFilterItems(). The Unknown bucket is excluded as noise.
         let sql = """
+            WITH RECURSIVE \(CategorySQL.genreValues)
             SELECT
-                t.genre AS name,
+                g.name AS name,
                 COUNT(*) AS trackCount,
                 \(Self.signalSelect)
-            FROM tracks t
-            WHERE \(CategorySQL.knownGenre(alias: "t")) \(duplicateClause)
-            GROUP BY t.genre
+            FROM genre_values g
+            JOIN tracks t ON t.id = g.track_id
+            WHERE 1 \(duplicateClause)
+            GROUP BY g.name
             HAVING trackCount >= ? AND \(signal.sqlHaving)
             ORDER BY \(signalOrder(signal))
             LIMIT ?
@@ -737,13 +737,14 @@ private extension DatabaseManager {
 
     func recentGenres(db: Database, trackIds: [Int64], counts: [String: Int], limit: Int) throws -> [DiscoverEntityRow] {
         let sql = """
-            SELECT t.genre AS name,
+            WITH RECURSIVE \(CategorySQL.genreValues)
+            SELECT g.name AS name,
                    MAX(t.last_played_date) AS lastPlayed,
                    COUNT(*) AS recentHits
-            FROM tracks t
+            FROM genre_values g
+            JOIN tracks t ON t.id = g.track_id
             WHERE t.id IN (\(self.databaseQuestionMarks(count: trackIds.count)))
-              AND \(CategorySQL.knownGenre(alias: "t"))
-            GROUP BY t.genre
+            GROUP BY g.name
             ORDER BY lastPlayed DESC, recentHits DESC
             LIMIT ?
         """
@@ -822,10 +823,12 @@ extension DatabaseManager {
     func discoverGenreTrackCounts(db: Database, hideDuplicates: Bool) throws -> [String: Int] {
         let duplicateClause = Self.duplicateClause(hideDuplicates)
         let sql = """
-            SELECT genre AS name, COUNT(*) AS track_count
-            FROM tracks
-            WHERE \(CategorySQL.knownGenre()) \(duplicateClause)
-            GROUP BY genre
+            WITH RECURSIVE \(CategorySQL.genreValues)
+            SELECT genre_values.name AS name, COUNT(*) AS track_count
+            FROM genre_values
+            JOIN tracks ON tracks.id = genre_values.track_id
+            WHERE 1 \(duplicateClause)
+            GROUP BY genre_values.name
         """
         return try Self.countMap(Row.fetchAll(db, sql: sql))
     }
