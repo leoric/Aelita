@@ -79,8 +79,22 @@ enum AppInfo {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 30
+        // Tests never reach real sites. One that needs a reply installs its own stub.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            config.protocolClasses = [OfflineProtocol.self]
+        }
         return URLSession(configuration: config, delegate: RedirectPolicy.httpsOnly, delegateQueue: nil)
     }()
+
+    /// Fails every request as if there were no network.
+    private final class OfflineProtocol: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        }
+        override func stopLoading() {}
+    }
 
     /// Applies a destination test to each redirect hop. A per-task delegate, so the shared
     /// session keeps its behaviour for every request that doesn't ask for this.
