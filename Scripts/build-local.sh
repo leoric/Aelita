@@ -23,10 +23,12 @@ xcodebuild build \
   -scheme Aelita \
   -configuration Release \
   -derivedDataPath build/DerivedData \
+  -destination "platform=macOS,arch=arm64" \
+  ARCHS=arm64 \
+  ONLY_ACTIVE_ARCH=NO \
   CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGNING_ALLOWED=YES \
-  CODE_SIGN_ENTITLEMENTS="" \
   DEVELOPMENT_TEAM=""
 
 if [[ "$INSTALL" == true ]]; then
