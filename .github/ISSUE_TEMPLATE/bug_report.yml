@@ -47,7 +47,7 @@ body:
     attributes:
       label: Aelita Version
       description: Check About window for version
-      placeholder: "2.1.0"
+      placeholder: "2.1.2"
     validations:
       required: true
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # release.sh - Build, tag and publish a release: GitHub release plus Sparkle feed.
 #
-# Usage: Scripts/release.sh <version> [--yes]      e.g. Scripts/release.sh 2.1.0
+# Usage: Scripts/release.sh <version> [--yes]      e.g. Scripts/release.sh 2.1.2
 #
 # The first run also creates the gh-pages branch and turns on GitHub Pages.
 

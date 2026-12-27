@@ -435,7 +435,7 @@ produces an ad-hoc signed, non-notarized DMG. With a paid Developer ID it can si
 
 ```sh
 cp Configuration/Secrets.xcconfig.template Configuration/Secrets.xcconfig  # once; blank values disable those features
-Scripts/build-installer.sh --adhoc --version 2.1.0
+Scripts/build-installer.sh --adhoc --version 2.1.2
 ```
 
 The DMG and its `.sha256` file are written to `build/`; attach both to the GitHub release.
@@ -443,7 +443,7 @@ The DMG and its `.sha256` file are written to `build/`; attach both to the GitHu
 To publish a release, commit your work on `main` and run:
 
 ```bash
-Scripts/release.sh 2.1.0
+Scripts/release.sh 2.1.2
 ```
 
 It tags, builds the DMG, asks before publishing, creates the GitHub release and pushes `appcast.xml` to the
