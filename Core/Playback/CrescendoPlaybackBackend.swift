@@ -29,6 +29,14 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
         set { onMain { player.volume = newValue } }
     }
 
+    var playbackRate: Float {
+        get { requestedRate }
+        set {
+            requestedRate = newValue
+            applyPlaybackRate()
+        }
+    }
+
     var state: AudioPlayerState {
         onMain { Self.mapState(player.state) }
     }
@@ -59,6 +67,8 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     }
 
     func playStream(url: URL, entryId: AudioEntryId) {
+        isStreaming = true
+        applyPlaybackRate()
         onMain { player.play(streamURL: url, entryId: CrescendoEntryId(id: entryId.id)) }
     }
 
@@ -89,6 +99,10 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     private var stereoWideningEnabled = false
     private var userPreampGain: Float = 0
 
+    // The chosen speed, kept while a stream (always 1x) is playing.
+    private var requestedRate: Float = 1
+    private var isStreaming = false
+
     private static let flatEQGains = [Float](repeating: 0, count: 10)
 
     // MARK: - Initialization
@@ -106,6 +120,10 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
             // order, ignoring Aelita's repeat, shuffle and injected lookahead.
             player.remoteCommandsEnabled = false
             player.crossfadeCurve = .linear
+            // Looks backwards, but false is what keeps voices natural. The system
+            // renderer already preserves pitch at any rate, and `true` makes the engine
+            // shift it down a second time (CrescendoKit 1.3.2). Recheck on upgrades.
+            player.preservesPitch = false
             player.streamDestinationPolicy = CrescendoPlayer.publicInternetStreamDestinationPolicy
             installLogBridge()
         }
@@ -117,9 +135,11 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     func setQueue(_ entries: [QueueEntry], startingAt index: Int, startPaused: Bool) {
         let mapped = entries.map { CrescendoQueueEntry(url: $0.url, entryId: CrescendoEntryId(id: $0.entryId.id)) }
+        isStreaming = false
         onMain {
             player.setQueue(mapped, startingAt: index, startPaused: startPaused)
         }
+        applyPlaybackRate()
     }
 
     func insert(_ entry: QueueEntry, at index: Int) {
@@ -151,7 +171,9 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     }
 
     func playQueueEntry(at index: Int, startPaused: Bool) {
+        isStreaming = false
         onMain { player.play(at: index, startPaused: startPaused) }
+        applyPlaybackRate()
     }
 
     func shuffleQueue() {
@@ -195,6 +217,18 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     @discardableResult
     func seekBackward(_ seconds: Double) -> Bool {
         onMain { player.seekBackward(seconds) }
+    }
+
+    // MARK: - Speed
+
+    private func applyPlaybackRate() {
+        let rate = isStreaming ? 1 : requestedRate
+        onMain {
+            player.playbackRate = rate
+            if rate != 1, !player.supportsPlaybackRateAndPitch {
+                Logger.warning("The engine reports that playback speed is not supported right now")
+            }
+        }
     }
 
     // MARK: - Audio Effects
@@ -319,6 +353,7 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     // MARK: - Delegate event handling (called by the @MainActor bridge)
 
     func handleStartPlaying(entryId: CrescendoEntryId) {
+        applyPlaybackRate()
         backendDelegate?.backendDidStartPlaying(with: AudioEntryId(id: entryId.id))
     }
 

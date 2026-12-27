@@ -171,7 +171,7 @@ extension PlaybackManager {
         if position >= end {
             finishAtTrimEnd()
         } else {
-            scheduleTrimCheck(after: min(max(end - position, 0.01), 0.5))
+            scheduleTrimCheck(after: min(max((end - position) / Double(playbackRate), 0.01), 0.5))
         }
     }
 

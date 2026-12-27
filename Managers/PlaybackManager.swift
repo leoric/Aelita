@@ -38,6 +38,22 @@ class PlaybackManager: NSObject, ObservableObject {
             audioPlayer.volume = newValue
         }
     }
+    static let playbackRates: [Float] = [1, 1.25, 1.5, 2]
+    private static let playbackRateKey = "playbackRate"
+
+    @Published var playbackRate = PlaybackManager.storedPlaybackRate() {
+        didSet {
+            UserDefaults.standard.set(playbackRate, forKey: Self.playbackRateKey)
+            audioPlayer.playbackRate = playbackRate
+            checkTrim()
+        }
+    }
+
+    private static func storedPlaybackRate() -> Float {
+        let stored = UserDefaults.standard.float(forKey: playbackRateKey)
+        return playbackRates.contains(stored) ? stored : 1
+    }
+
     @Published var restoredUITrack: Track?
     private var restoredQueueIndex: Int?
 
@@ -180,6 +196,7 @@ class PlaybackManager: NSObject, ObservableObject {
         
         self.audioPlayer.delegate = self
         self.audioPlayer.volume = volume
+        self.audioPlayer.playbackRate = playbackRate
         
         restoreAudioEffectsSettings()
         observeRepeatModeForLookahead()

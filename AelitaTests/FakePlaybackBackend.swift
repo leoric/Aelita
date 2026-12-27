@@ -7,6 +7,7 @@ final class FakePlaybackBackend: PlaybackBackend {
     weak var backendDelegate: PlaybackBackendDelegate?
 
     var volume: Float = 1
+    var playbackRate: Float = 1
     var state: AudioPlayerState = .ready
     var currentPlaybackProgress: Double = 0
     var duration: Double = 0

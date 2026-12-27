@@ -186,6 +186,8 @@ protocol PlaybackBackend: AnyObject {
     var backendDelegate: PlaybackBackendDelegate? { get set }
 
     var volume: Float { get set }
+    /// Applies to library files; streams always play at 1x.
+    var playbackRate: Float { get set }
     var state: AudioPlayerState { get }
     var currentPlaybackProgress: Double { get }
     var duration: Double { get }
@@ -309,6 +311,11 @@ public class PlaybackEngine: NSObject {
     public var volume: Float {
         get { backend.volume }
         set { backend.volume = newValue }
+    }
+
+    public var playbackRate: Float {
+        get { backend.playbackRate }
+        set { backend.playbackRate = newValue }
     }
 
     public var state: AudioPlayerState {

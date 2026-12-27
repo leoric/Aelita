@@ -339,7 +339,45 @@ struct PlayerView: View {
         )
         .disabled(playbackManager.currentTrack == nil && playbackManager.currentStation == nil)
         .help(playbackManager.playPauseActionTitle)
+        .overlay(alignment: .topTrailing) {
+            speedBadge
+        }
+        // Speed only; the bar's track menu stays everywhere else.
+        .contextMenu {
+            playPauseContextMenu
+        }
         .id("playPause")
+    }
+
+    /// Streams always play at 1x, so they never show a badge.
+    @ViewBuilder private var speedBadge: some View {
+        if playbackManager.currentStation == nil, playbackManager.playbackRate != 1 {
+            Text(speedLabel(playbackManager.playbackRate))
+                .font(.system(size: 9, weight: .bold))
+                .foregroundColor(controlAccent)
+                .fixedSize()
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color(nsColor: .controlBackgroundColor)))
+                .offset(x: 14, y: -4)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("player.speed")
+        }
+    }
+
+    @ViewBuilder private var playPauseContextMenu: some View {
+        if playbackManager.currentStation == nil {
+            Picker("Playback Speed", selection: $playbackManager.playbackRate) {
+                ForEach(PlaybackManager.playbackRates, id: \.self) { rate in
+                    Text(speedLabel(rate)).tag(rate)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    private func speedLabel(_ rate: Float) -> String {
+        "\(Double(rate).formatted())×"
     }
 
     private var nextButton: some View {

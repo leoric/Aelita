@@ -35,11 +35,11 @@ struct ListenSession {
 
     /// Call while the track is playing. Only movement that playback itself can explain
     /// counts, so seeking forward adds nothing.
-    mutating func sample(position: TimeInterval, at date: Date) {
+    mutating func sample(position: TimeInterval, at date: Date, rate: Double = 1) {
         if startedAt == nil { startedAt = date }
         if let last {
             let moved = position - last.position
-            if moved > 0, moved <= date.timeIntervalSince(last.date) + 1 { heard += moved }
+            if moved > 0, moved <= date.timeIntervalSince(last.date) * rate + 1 { heard += moved }
         }
         last = (position, date)
         self.position = position

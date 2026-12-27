@@ -53,7 +53,7 @@ extension PlaybackManager {
     func sampleListening(at position: TimeInterval) {
         // The engine can still be on the previous entry right after a change of track.
         guard var session = listenSession, audioPlayer.currentEntryId == session.entryId else { return }
-        session.sample(position: position, at: Date())
+        session.sample(position: position, at: Date(), rate: Double(playbackRate))
 
         let trim = activeTrim?.entryId == session.entryId ? activeTrim?.trim : nil
         let length = trim?.playDuration(of: session.track.duration) ?? session.track.duration
