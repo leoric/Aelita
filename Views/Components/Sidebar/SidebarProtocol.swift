@@ -23,11 +23,13 @@ struct HomeSidebarItem: SidebarItem {
     // Item source
     enum ItemSource {
         case fixed(HomeItemType)
+        case explore(ExploreFolderInfo)
         case pinned(PinnedItem)
     }
     let source: ItemSource
 
-    /// The always-present rows; everything below is a pin, including Artists and Albums.
+    /// The always-present rows. Explore folders follow them when present; everything below
+    /// those is a pin, including Artists and Albums.
     enum HomeItemType: CaseIterable {
         case discover
         case tracks
@@ -94,6 +96,17 @@ struct HomeSidebarItem: SidebarItem {
         }
     }
 
+    init(explore info: ExploreFolderInfo) {
+        // Stable per kind, so the selection survives next week's folder replacing this one.
+        let index = ExploreFolderKind.allCases.firstIndex(of: info.kind) ?? 0
+        self.id = UUID(uuidString: String(format: "00000000-0000-0000-0001-%012d", index)) ?? UUID()
+        self.type = nil
+        self.source = .explore(info)
+        self.title = info.kind.displayName
+        self.subtitle = info.detail
+        self.icon = info.kind.icon
+    }
+
     // Init for pinned items.
     // `count` is tracks, except for a category pin, where it is entities.
     init(pinnedItem: PinnedItem, trackCount count: Int = 0, playlist: Playlist? = nil) {
@@ -148,6 +161,8 @@ extension HomeSidebarItem: Equatable {
         switch (lhs.source, rhs.source) {
         case let (.fixed(lhsType), .fixed(rhsType)):
             return lhsType == rhsType
+        case let (.explore(lhsInfo), .explore(rhsInfo)):
+            return lhsInfo == rhsInfo
         case let (.pinned(lhsItem), .pinned(rhsItem)):
             return lhsItem.id == rhsItem.id
         default:

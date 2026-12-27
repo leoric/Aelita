@@ -14,9 +14,12 @@ struct HomeSidebarView: View {
     @AppStorage("internetRadioEnabled")
     private var internetRadioEnabled = true
 
+    /// Rows above the pins, which can't be reordered.
     private var fixedItemCount: Int {
-        guard libraryManager.hasLocalMusic else { return internetRadioEnabled ? 1 : 0 }
-        return internetRadioEnabled ? HomeSidebarItem.HomeItemType.allCases.count : 2
+        allItems.prefix { item in
+            if case .pinned = item.source { return false }
+            return true
+        }.count
     }
 
     var body: some View {
@@ -62,6 +65,7 @@ struct HomeSidebarView: View {
         }
         .onAppear {
             updateAllItems()
+            reloadExploreFolders()
 
             if !hasLoadedInitialCounts {
                 hasLoadedInitialCounts = true
@@ -72,6 +76,15 @@ struct HomeSidebarView: View {
         }
         .onChange(of: libraryManager.tracks.count) {
             updateAllItems()
+        }
+        .onChange(of: libraryManager.totalTrackCount) {
+            reloadExploreFolders()
+        }
+        .onChange(of: libraryManager.exploreFolders) {
+            updateAllItems()
+        }
+        .onReceive(libraryManager.$isScanning.removeDuplicates().dropFirst()) { scanning in
+            if !scanning { reloadExploreFolders() }
         }
         .onChange(of: libraryManager.pinnedItems) {
             updateAllItems()
@@ -96,6 +109,7 @@ struct HomeSidebarView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
             updateAllItems()
+            reloadExploreFolders()
             Task {
                 await updatePinnedItemTrackCounts()
             }
@@ -103,6 +117,10 @@ struct HomeSidebarView: View {
     }
 
     // MARK: - Update Items Helper
+
+    private func reloadExploreFolders() {
+        Task { await libraryManager.reloadExploreFolders() }
+    }
 
     /// Change signature of just the pinned playlists' counts, so the Home sidebar only
     /// rebuilds when a pinned playlist's count changes (not on any library playlist edit).
@@ -138,6 +156,7 @@ struct HomeSidebarView: View {
         if internetRadioEnabled {
             items.append(HomeSidebarItem(type: .internetRadio, stationCount: radioManager.stations.count))
         }
+        items += libraryManager.exploreFolders.map { HomeSidebarItem(explore: $0) }
         // O(1) playlist lookups instead of a linear scan per pinned item.
         let playlistsById = Dictionary(playlistManager.playlists.map { ($0.id, $0) }) { first, _ in first }
         let pinnedSidebarItems = libraryManager.pinnedItems.map { pinnedItem in
@@ -200,6 +219,10 @@ struct HomeSidebarView: View {
     // MARK: - Context Menu & Trailing Content
 
     private func createContextMenuItems(for item: HomeSidebarItem) -> [ContextMenuItem] {
+        if case .explore(let info) = item.source {
+            return EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                .items(for: FolderEntity(explore: info))
+        }
         guard case .pinned(let pinnedItem) = item.source else { return [] }
 
         // Pinned playlist: show the full playlist options menu, identical to the Playlist

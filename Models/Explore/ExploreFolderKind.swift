@@ -25,6 +25,17 @@ enum ExploreFolderKind: String, CaseIterable {
         }
     }
 
+    /// SF Symbol for the Home sidebar row.
+    var icon: String {
+        switch self {
+        case .weeklyExploration: return "safari.fill"
+        case .weeklyJams: return "music.quarternote.3"
+        case .dailyJams: return "sun.max.fill"
+        case .onRepeat: return "repeat"
+        case .freshReleases: return "leaf.fill"
+        }
+    }
+
     /// Words of the folder name's start, lowercased.
     private var words: [String] { rawValue.split(separator: "-").map(String.init) }
 
@@ -45,7 +56,7 @@ enum ExploreFolderKind: String, CaseIterable {
         }
     }
 
-    /// What follows the kind in the folder name ("2026 Week48"), for the tile's second line.
+    /// What follows the kind in the folder name ("2026 Week48"), for the sidebar's second line.
     static func suffix(ofFolderName name: String, kind: ExploreFolderKind) -> String? {
         let rest = words(in: name).dropFirst(kind.words.count)
         guard !rest.isEmpty else { return nil }

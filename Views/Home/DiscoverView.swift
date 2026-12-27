@@ -88,7 +88,6 @@ struct DiscoverView: View {
     @State private var trackTableSortOrder = [KeyPathComparator(\Track.title)]
     @State private var metrics: EntityListMetrics = .regular
     @State private var recentlyPlayedIsStale = false
-    @State private var exploreFolders: [ExploreFolderInfo] = []
 
     init(
         libraryManager: LibraryManager,
@@ -127,14 +126,6 @@ struct DiscoverView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        if !exploreFolders.isEmpty {
-                            Section {
-                                exploreRow
-                            } header: {
-                                EntityListHeader(title: String(localized: "Explore"), metrics: metrics)
-                            }
-                        }
-
                         Section {
                             featuredRow
                         } header: {
@@ -183,7 +174,6 @@ struct DiscoverView: View {
         }
         .task {
             await libraryManager.loadDiscover()
-            await reloadExploreFolders()
         }
         // Refreshing on screen would reshuffle tiles under the user, so mark it stale and
         // settle when Discover next becomes visible. Most Loved & Played tracks its own
@@ -203,14 +193,10 @@ struct DiscoverView: View {
         // Generation is skipped while a scan is running, so pick it up once the scan ends.
         .onReceive(libraryManager.$isScanning.removeDuplicates().dropFirst()) { scanning in
             guard !scanning else { return }
-            Task {
-                await libraryManager.loadDiscover()
-                await reloadExploreFolders()
-            }
+            Task { await libraryManager.loadDiscover() }
         }
         .onChange(of: isVisible) { _, nowVisible in
             guard nowVisible else { return }
-            Task { await reloadExploreFolders() }
             // A loved reselection is a full load, which recomputes Recently Played anyway.
             if libraryManager.discoverLovedNeedsRefresh {
                 recentlyPlayedIsStale = false
@@ -223,30 +209,6 @@ struct DiscoverView: View {
     }
 
     // MARK: - Carousels
-
-    /// The newest folder of each kind Explr created at the root of a watched folder.
-    private var exploreRow: some View {
-        EntityListRow(
-            entities: exploreFolders.map { info in
-                FolderEntity(
-                    path: info.path,
-                    name: info.kind.displayName,
-                    trackCount: info.trackCount,
-                    detail: info.detail,
-                    includesSubfolders: true
-                )
-            },
-            state: .loaded,
-            metrics: metrics,
-            onSelectEntity: select
-        ) { playbackMenu.items(for: $0) }
-    }
-
-    private func reloadExploreFolders() async {
-        let database = libraryManager.databaseManager
-        let folders = await Task.detached(priority: .utility) { database.exploreFolders() }.value
-        if folders != exploreFolders { exploreFolders = folders }
-    }
 
     private var featuredRow: some View {
         EntityListRow(

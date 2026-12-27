@@ -313,6 +313,18 @@ struct FolderEntity: Entity {
     }
 }
 
+extension FolderEntity {
+    init(explore info: ExploreFolderInfo) {
+        self.init(
+            path: info.path,
+            name: info.kind.displayName,
+            trackCount: info.trackCount,
+            detail: info.detail,
+            includesSubfolders: true
+        )
+    }
+}
+
 // MARK: - UUID Extension
 
 extension UUID {

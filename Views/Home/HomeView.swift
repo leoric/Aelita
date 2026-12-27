@@ -65,6 +65,10 @@ struct HomeView: View {
                             case .internetRadio:
                                 InternetRadioView()
                             }
+                        case .explore(let info):
+                            EntityDetailView(entity: FolderEntity(explore: info))
+                                // Reload when the folder is replaced or gains tracks.
+                                .id("\(info.path)|\(info.trackCount)|\(info.newestTrackAdded)")
                         case .pinned(let pinnedItem):
                             if pinnedItem.itemType == .category, let filterType = pinnedItem.filterType {
                                 EntityTypeView(filterType: filterType) { entity, roleCarrier in

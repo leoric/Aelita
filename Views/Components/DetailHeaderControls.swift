@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DetailHeaderControls<Trailing: View>: View {
     let isPinned: Bool
+    let showsPinButton: Bool
     let isPlaybackDisabled: Bool
     let showsPlaybackControls: Bool
     let onTogglePin: () -> Void
@@ -11,6 +12,7 @@ struct DetailHeaderControls<Trailing: View>: View {
 
     init(
         isPinned: Bool,
+        showsPinButton: Bool = true,
         isPlaybackDisabled: Bool,
         showsPlaybackControls: Bool = true,
         onTogglePin: @escaping () -> Void,
@@ -19,6 +21,7 @@ struct DetailHeaderControls<Trailing: View>: View {
         @ViewBuilder trailing: @escaping () -> Trailing
     ) {
         self.isPinned = isPinned
+        self.showsPinButton = showsPinButton
         self.isPlaybackDisabled = isPlaybackDisabled
         self.showsPlaybackControls = showsPlaybackControls
         self.onTogglePin = onTogglePin
@@ -29,14 +32,16 @@ struct DetailHeaderControls<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: onTogglePin) {
-                Image(systemName: isPinned ? "pin.slash.fill" : "pin.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 27, height: 27)
+            if showsPinButton {
+                Button(action: onTogglePin) {
+                    Image(systemName: isPinned ? "pin.slash.fill" : "pin.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 27, height: 27)
+                }
+                .adaptiveCircularButtonStyle()
+                .help(isPinned ? String(localized: "Remove from Home") : String(localized: "Pin to Home"))
             }
-            .adaptiveCircularButtonStyle()
-            .help(isPinned ? String(localized: "Remove from Home") : String(localized: "Pin to Home"))
 
             if showsPlaybackControls {
                 controlButton(title: "Play", icon: Icons.playFill, action: onPlay)
@@ -69,6 +74,7 @@ struct DetailHeaderControls<Trailing: View>: View {
 extension DetailHeaderControls where Trailing == EmptyView {
     init(
         isPinned: Bool,
+        showsPinButton: Bool = true,
         isPlaybackDisabled: Bool,
         showsPlaybackControls: Bool = true,
         onTogglePin: @escaping () -> Void,
@@ -76,6 +82,7 @@ extension DetailHeaderControls where Trailing == EmptyView {
         onShuffle: @escaping () -> Void
     ) {
         self.isPinned = isPinned
+        self.showsPinButton = showsPinButton
         self.isPlaybackDisabled = isPlaybackDisabled
         self.showsPlaybackControls = showsPlaybackControls
         self.onTogglePin = onTogglePin

@@ -132,7 +132,7 @@ There is no Homebrew cask. The official cask repository does not accept apps tha
 
 [Explr](https://github.com/leoric/Explr) downloads ListenBrainz recommendations into folders at the root of a watched folder
 (`Weekly-Exploration-2026-Week48`, `Weekly-Jams-…`, `Daily-Jams-…`, `On-Repeat-…`, `Fresh-Releases-…`). Aelita never talks
-to it: once its hourly scan has picked the files up, Discover shows an **Explore** row with the newest folder of each kind.
+to it: once its hourly scan has picked the files up, the Home sidebar lists the newest folder of each kind below Internet Radio.
 For Explr's library check and for keeping what you rate or love, Aelita's database exposes a stable read-only view,
 `explr_library` (the Explr library schema: track id, title, artist, album artist, album, path, duration, the MusicBrainz
 recording ID `recording_mbid`, the star rating `rating` and the `is_favorite` flag). Explr reads it directly; Aelita

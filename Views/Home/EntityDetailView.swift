@@ -384,6 +384,9 @@ struct EntityDetailView: View {
     private var entityControls: some View {
         DetailHeaderControls(
             isPinned: isPinned,
+            // Explore folders are already in the sidebar, and a folder pin would miss
+            // the tracks in their sub-folders.
+            showsPinButton: (entity as? FolderEntity)?.includesSubfolders != true,
             isPlaybackDisabled: tracks.isEmpty,
             onTogglePin: pinEntity,
             onPlay: { playEntity() },
@@ -489,7 +492,7 @@ extension EntityDetailView {
                 value: categoryEntity.name
             )
         } else if let folder = entity as? FolderEntity, folder.includesSubfolders {
-            // An Explore folder opened from Discover (not a pinned folder).
+            // An Explore folder from the Home sidebar (not a pinned folder).
             fetchedTracks = libraryManager.databaseManager.getTracksBelowFolderPath(folder.path)
         } else {
             // Other FolderEntity values only arrive through the pinned path above, which

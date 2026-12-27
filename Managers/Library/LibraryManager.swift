@@ -19,6 +19,8 @@ struct LibraryRefreshOutcome: Equatable {
 class LibraryManager: ObservableObject {
     @Published var tracks: [Track] = []
     @Published var folders: [Folder] = []
+    /// The Explore folders listed in the Home sidebar. Kept here so that they outlive the view.
+    @Published private(set) var exploreFolders: [ExploreFolderInfo] = []
     @Published var isScanning: Bool = false
     @Published var isInitialOnboardingScan: Bool = false
     @Published var hasReachedInitialScanThreshold: Bool = false
@@ -590,5 +592,15 @@ class LibraryManager: ObservableObject {
             self.folders = self.databaseManager.getAllFolders()
             Logger.info("Folders loaded immediately after database insert: \(self.folders.count) folders")
         }
+    }
+}
+
+// MARK: - Explore Folders
+
+extension LibraryManager {
+    func reloadExploreFolders() async {
+        let database = databaseManager
+        let folders = await Task.detached(priority: .utility) { database.exploreFolders() }.value
+        if folders != exploreFolders { exploreFolders = folders }
     }
 }
