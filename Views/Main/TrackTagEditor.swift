@@ -166,6 +166,8 @@ struct TrackTagEditor: View {
     let tracks: [Track]
     /// The same tracks, loaded in full, that the fields are filled from.
     let fullTracks: [FullTrack]
+    /// Shown above Year; not a tag, so the panel supplies it.
+    let durationControl: AnyView?
     let onApplied: () -> Void
 
     @EnvironmentObject var libraryManager: LibraryManager
@@ -180,9 +182,15 @@ struct TrackTagEditor: View {
     /// Lets tests reach the view once it is on screen and its state is live.
     var didAppear: ((Self) -> Void)?
 
-    init(tracks: [Track], fullTracks: [FullTrack], onApplied: @escaping () -> Void) {
+    init(
+        tracks: [Track],
+        fullTracks: [FullTrack],
+        durationControl: AnyView? = nil,
+        onApplied: @escaping () -> Void
+    ) {
         self.tracks = tracks
         self.fullTracks = fullTracks
+        self.durationControl = durationControl
         self.onApplied = onApplied
 
         _form = State(initialValue: TagForm(fullTracks: fullTracks))
@@ -225,6 +233,13 @@ struct TrackTagEditor: View {
                 textRow(.year, narrow: true)
                 pairRow(number: .trackNumber, total: .trackTotal)
                 pairRow(number: .discNumber, total: .discTotal)
+                if let durationControl {
+                    HStack(spacing: 12) {
+                        rowLabel(String(localized: "Duration"))
+                        durationControl
+                            .frame(minHeight: 22)
+                    }
+                }
                 compilationRow
                 if isDirty { actionRow }
             }
@@ -238,10 +253,6 @@ struct TrackTagEditor: View {
                 Text("\(skippedCount) tracks in unsupported formats can't be edited and will be skipped.")
                     .font(.caption)
                     .foregroundColor(.secondary)
-            }
-
-            if libraryManager.lastTagEdit != nil {
-                Button("Undo Last Edit", action: undo)
             }
         }
         .disabled(isSaving)
@@ -297,15 +308,28 @@ struct TrackTagEditor: View {
         }
     }
 
+    /// Sits in the label column, beside the compilation checkbox.
+    @ViewBuilder private var undoButton: some View {
+        if libraryManager.lastTagEdit != nil {
+            Button("Undo Last Edit", action: undo)
+                .controlSize(.small)
+                .fixedSize()
+        }
+    }
+
     private var compilationRow: some View {
         HStack(spacing: 12) {
-            rowLabel("")
+            // The clear view holds the column even with nothing to undo, and the overlay
+            // keeps the button from changing the row's height.
+            Color.clear
+                .frame(width: 100, height: 0)
+                .overlay(alignment: .trailing) { undoButton }
             Button(action: cycleCompilation) {
                 HStack(spacing: 6) {
                     Image(systemName: compilationIcon)
                         .foregroundColor(compilation == .off ? .secondary : .accentColor)
                     Text("Part of a compilation")
-                        .foregroundColor(.primary)
+                        .foregroundColor(compilation == .off ? .secondary : .primary)
                 }
             }
             .buttonStyle(.plain)

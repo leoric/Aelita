@@ -103,21 +103,22 @@ struct TrackDetailView: View {
                                 TrackTagEditor(
                                     tracks: tracks,
                                     fullTracks: fullTracks,
+                                    durationControl: fullTracks.count <= 1 ? trimControl : nil,
                                     onApplied: reloadAfterEdit
                                 )
                                 .id(editorGeneration)
                             }
 
                             if fullTracks.count <= 1 {
+                                let statistics = statisticsItems(for: fullTrack)
+                                if !statistics.isEmpty {
+                                    metadataSection(title: nil, items: statistics)
+                                }
+
                                 // Combined Track Information section
                                 let items = trackInformationItems(for: fullTrack)
                                 if !items.isEmpty {
                                     metadataSection(title: nil, items: items)
-                                }
-
-                                let statistics = statisticsItems(for: fullTrack)
-                                if !statistics.isEmpty {
-                                    metadataSection(title: String(localized: "Statistics"), items: statistics)
                                 }
 
                                 // Collapsible File Details section
@@ -653,12 +654,7 @@ struct TrackDetailView: View {
                 playlistManager.setRating(newRating, for: tracks)
             }
         case DetailControl.duration:
-            if let shown = fullTrack, let trackId = shown.trackId {
-                TrimDurationControl(duration: shown.duration, trim: trim) { updated in
-                    setTrim(updated, trackId: trackId)
-                }
-                .id(trackId)
-            }
+            trimControl
         default:
             Text(item.value)
                 .font(.system(size: 13))
@@ -666,6 +662,17 @@ struct TrackDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         }
+    }
+
+    /// The duration, double-clicked to set start and stop times.
+    private var trimControl: AnyView? {
+        guard let shown = fullTrack, let trackId = shown.trackId else { return nil }
+        return AnyView(
+            TrimDurationControl(duration: shown.duration, trim: trim) { updated in
+                setTrim(updated, trackId: trackId)
+            }
+            .id(trackId)
+        )
     }
 
     private func setTrim(_ trim: TrackTrim, trackId: Int64) {
@@ -737,7 +744,8 @@ struct TrackDetailView: View {
                 String(localized: "Album"), String(localized: "Album Artist"),
                 String(localized: "Track"), String(localized: "Disc"),
                 String(localized: "Genre"), String(localized: "Year"),
-                String(localized: "Composer"), String(localized: "Compilation")
+                String(localized: "Composer"), String(localized: "Compilation"),
+                String(localized: "Duration")
             ]
             items.removeAll { editable.contains($0.label) }
         }
@@ -753,8 +761,6 @@ struct TrackDetailView: View {
         if let albumArtist = fullTrack.albumArtist, !albumArtist.isEmpty {
             items.append((String(localized: "Album Artist"), albumArtist))
         }
-
-        items.append(contentsOf: engagementItems)
 
         items.append((String(localized: "Duration"), DetailControl.duration))
 
@@ -784,10 +790,6 @@ struct TrackDetailView: View {
 
         if !fullTrack.composer.isEmpty && fullTrack.composer != "Unknown Composer" {
             items.append((String(localized: "Composer"), fullTrack.composer))
-        }
-
-        if let releaseDate = fullTrack.releaseDate, !releaseDate.isEmpty {
-            items.append((String(localized: "Release Date"), formatDate(releaseDate)))
         }
 
         if let originalDate = fullTrack.originalReleaseDate, !originalDate.isEmpty {
@@ -832,14 +834,14 @@ struct TrackDetailView: View {
     /// Listening history, shown in its own panel. The library doesn't record skips, so
     /// there is nothing to show for those.
     private func statisticsItems(for fullTrack: FullTrack) -> [(label: String, value: String)] {
-        var items: [(label: String, value: String)] = []
-
-        if let lastPlayed = fullTrack.lastPlayedDate {
-            items.append((String(localized: "Last Played"), formatDate(lastPlayed)))
-        }
+        var items: [(label: String, value: String)] = engagementItems
 
         if fullTrack.playCount > 0 {
             items.append((String(localized: "Play Count"), "\(fullTrack.playCount)"))
+        }
+
+        if let lastPlayed = fullTrack.lastPlayedDate {
+            items.append((String(localized: "Last Played"), formatDate(lastPlayed)))
         }
 
         return items

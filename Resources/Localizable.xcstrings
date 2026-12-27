@@ -7731,6 +7731,7 @@
     },
     "Release Date" : {
       "comment" : "Metadata label in track details.",
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
