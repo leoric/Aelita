@@ -54,6 +54,13 @@ Shipped as its own xcframework, built LGPL-only (no GPL or non-free components) 
 
 Used to read audio file metadata at scan time. TagLib is linked **statically** into `Crescendo.xcframework`, making that a mixed-license artifact: the MPL's file-level copyleft covers TagLib's own sources, which are used unmodified and excluded from the Crescendo EULA, and not the proprietary Crescendo code in the same binary. `COPYING.MPL` and `TagLib-NOTICE.txt` are carried inside the framework's `Resources/`, and each CrescendoKit release attaches the verified TagLib source archive as the corresponding source.
 
+### libebur128
+
+- **Source**: https://github.com/jiixyj/libebur128 (1.2.6, vendored in `Core/ReplayGain/ebur128`)
+- **License**: MIT. Copyright (c) 2011 Jan Kokemüller
+
+Measures loudness for the ReplayGain tags Aelita writes. The MIT License text is reproduced below.
+
 ### MIT-Licensed Dependencies
 
 GRDB.swift and Sparkle are each licensed under the MIT License, reproduced once below:

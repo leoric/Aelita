@@ -191,6 +191,19 @@ enum VorbisComments {
         )
     }
 
+    // MARK: - ReplayGain
+
+    static func applyReplayGain(_ tags: ReplayGainTags, to comments: inout [ID3v2Frame]) {
+        if value(of: ReplayGainTags.gainName, in: comments) == nil {
+            set(ReplayGainTags.gainName, tags.trackGain, in: &comments)
+            set(ReplayGainTags.peakName, tags.trackPeak, in: &comments)
+        }
+        let soundCheckName = ReplayGainTags.soundCheckName.uppercased()
+        if value(of: soundCheckName, in: comments) == nil {
+            set(soundCheckName, tags.soundCheck, in: &comments)
+        }
+    }
+
     // MARK: - Trim
 
     /// Writes STARTTIME and STOPTIME, replacing any alias of them.

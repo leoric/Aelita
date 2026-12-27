@@ -21,6 +21,11 @@ struct CrescendoMetadataReader: MetadataReader {
         }
     }
 
+    /// Whether the engine would find a track gain in the file.
+    static func hasTrackReplayGain(url: URL) async throws -> Bool {
+        try await Crescendo.CrescendoMetadataReader.read(from: url).replayGainTrackGain != nil
+    }
+
     /// Every embedded picture's original bytes.
     static func embeddedArtwork(from url: URL) async -> [Data] {
         let source = try? await Crescendo.CrescendoMetadataReader.read(from: url)

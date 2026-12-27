@@ -164,6 +164,9 @@ class PlaybackManager: NSObject, ObservableObject {
     /// position it stands in for (see `absorbInjectedEntry`).
     var injectedNext: InjectedNext?
     var queueObservers: Set<AnyCancellable> = []
+    /// The running ReplayGain pass, and the paths it needn't look at again.
+    var replayGainTask: Task<Void, Never>?
+    var replayGainHandled: Set<String> = []
 
     struct MirroredEntry {
         let entryId: AudioEntryId
@@ -202,6 +205,7 @@ class PlaybackManager: NSObject, ObservableObject {
         observeRepeatModeForLookahead()
         observeStationEdits()
         observeTrimEdits()
+        observeQueueForReplayGain()
     }
 
     deinit {

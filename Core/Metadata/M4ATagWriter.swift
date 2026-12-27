@@ -61,6 +61,22 @@ enum M4ATagWriter {
         }
     }
 
+    /// Writes the ReplayGain and iTunNORM freeform items, where missing.
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+        try modify(url, touching: []) { items in
+            func has(_ name: String) -> Bool {
+                items.contains { $0.id == "----:" + name.uppercased() }
+            }
+            if !has(ReplayGainTags.gainName) {
+                setFreeform(ReplayGainTags.gainName, tags.trackGain, in: &items)
+                setFreeform(ReplayGainTags.peakName, tags.trackPeak, in: &items)
+            }
+            if !has(ReplayGainTags.soundCheckName) {
+                setFreeform(ReplayGainTags.soundCheckName, tags.soundCheck, in: &items)
+            }
+        }
+    }
+
     static func readTrim(from url: URL) throws -> TrackTrim {
         let items = try readItems(from: url)
         var tags: [String: [String]] = [:]

@@ -440,6 +440,30 @@ extension PlaybackManager {
         primeRepeatLookahead()
     }
 
+    /// Replaces the engine's entries for a file that was rewritten, so that it reads the
+    /// file's tags afresh. The playing entry is left alone.
+    func reloadQueueEntries(for url: URL) {
+        for position in mirror.indices where mirror[position].track.url == url {
+            let old = mirror[position]
+            guard old.entryId != currentEntryId,
+                  let engineIndex = audioPlayer.queueIndex(of: old.entryId) else { continue }
+            let entryId = AudioEntryId.fresh()
+            mirror[position] = MirroredEntry(entryId: entryId, track: old.track)
+            audioPlayer.removeQueueEntry(id: old.entryId)
+            let entry = QueueEntry(entryId: entryId, url: url)
+            if engineIndex < audioPlayer.queue.count {
+                audioPlayer.insert(entry, at: engineIndex)
+            } else {
+                audioPlayer.append(entry)
+            }
+        }
+        if injectedNext?.track.url == url {
+            clearInjectedNext()
+        }
+        hydrateArtworkWindow()
+        primeRepeatLookahead()
+    }
+
     /// Drops an entry the engine discarded as undecodable. Keyed by identity and
     /// applied to the mirror and the app queue together: routing it through the
     /// index-based removal path lets either side refuse and leaves the two queues

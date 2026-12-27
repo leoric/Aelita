@@ -13,6 +13,7 @@ protocol NativeTagWriter {
     static func readStats(from url: URL) throws -> TrackStats
     static func applyTrim(_ trim: TrackTrim, to url: URL) throws
     static func readTrim(from url: URL) throws -> TrackTrim
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws
     static func restore(_ snapshot: TagSnapshot, to url: URL) throws
 }
 
@@ -59,6 +60,10 @@ enum TagWriter {
 
     static func loadTrim(from url: URL) throws -> TrackTrim {
         try requiredWriter(for: url).readTrim(from: url)
+    }
+
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+        try requiredWriter(for: url).applyReplayGain(tags, to: url)
     }
 
     static func restore(_ snapshot: TagSnapshot, to url: URL) throws {

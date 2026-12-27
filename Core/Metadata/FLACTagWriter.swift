@@ -51,6 +51,13 @@ enum FLACTagWriter {
         VorbisComments.stats(from: try readComments(from: url))
     }
 
+    /// Writes the ReplayGain and ITUNNORM comments, where missing.
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+        try modify(url, touching: []) { comments in
+            VorbisComments.applyReplayGain(tags, to: &comments)
+        }
+    }
+
     static func applyTrim(_ trim: TrackTrim, to url: URL) throws {
         try modify(url, touching: []) { comments in
             VorbisComments.applyTrim(trim, to: &comments)

@@ -20,6 +20,10 @@ struct LibraryTabView: View {
     @AppStorage(MetadataSyncService.policyKey)
     private var conflictPolicy = ConflictPolicy.library
 
+    @AppStorage(ReplayGainGeneration.key)
+    private var generateReplayGain = false
+
+    @State private var showReplayGainInfo = false
     @State private var showAutoWriteInfo = false
     @State private var showConflictInfo = false
 
@@ -57,6 +61,7 @@ struct LibraryTabView: View {
                 trackCountRow
             }
             Section {
+                replayGainRow
                 autoWriteStatsRow
                 conflictPolicyRow
             }
@@ -182,6 +187,26 @@ struct LibraryTabView: View {
                 Stepper("", value: $discoverTrackCount, in: 1...200, step: 1)
                     .labelsHidden()
                     .controlSize(.mini)
+            }
+        }
+    }
+
+    private var replayGainRow: some View {
+        Toggle(isOn: $generateReplayGain) {
+            HStack(spacing: 4) {
+                Text("Write ReplayGain to files *before* playing")
+                infoButton(
+                    isPresented: $showReplayGainInfo,
+                    text: String(localized: """
+                                        Measures the next two library tracks in the queue that have no ReplayGain \
+                                        track gain, and writes REPLAYGAIN_TRACK_GAIN and REPLAYGAIN_TRACK_PEAK \
+                                        (-18 LUFS) and iTunNORM (-16 LUFS) into their files. This changes your music \
+                                        files. Existing values are kept. Works with MP3, M4A, FLAC and Opus, mono or \
+                                        stereo. A track you start directly, or one reached just before it has to \
+                                        play, is left as it is. Values are per track, not per album. To hear the \
+                                        effect, turn on volume normalization in General settings.
+                                        """)
+                )
             }
         }
     }

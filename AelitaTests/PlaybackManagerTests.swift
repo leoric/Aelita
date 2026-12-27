@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import GRDB
 import Testing
@@ -8,7 +9,7 @@ import Testing
 
 private let effectKeys = [
     "stereoWideningEnabled", "eqEnabled", "eqPreset", "customEQGains", "preampGain",
-    "crossfadeEnabled", "crossfadeDuration", "replayGainEnabled", "replayGainMode", "replayGainPreamp"
+    "crossfadeEnabled", "crossfadeDuration", "replayGainEnabled", "replayGainMode", "replayGainPreamp", ReplayGainGeneration.key
 ]
 
 /// Waits for work already sent to the main queue, including what that work sends there.
@@ -64,6 +65,19 @@ private final class Rig {
         let ids = try titles.map { title -> Int64 in
             let url = directory.appendingPathComponent("\(title).mp3")
             try Data(title.utf8).write(to: url)
+            let id = try library.addTrack(title)
+            try library.libExec("UPDATE tracks SET path = ? WHERE id = ?", [url.path, id])
+            return id
+        }
+        let found = library.manager.getTracks(byIds: ids)
+        return ids.compactMap { id in found.first { $0.trackId == id } }
+    }
+
+    /// Library tracks backed by real audio.
+    func toneTracks(_ titles: [String]) throws -> [Track] {
+        let ids = try titles.map { title -> Int64 in
+            let url = directory.appendingPathComponent("\(title).m4a")
+            try writeTone(to: url, format: kAudioFormatAppleLossless)
             let id = try library.addTrack(title)
             try library.libExec("UPDATE tracks SET path = ? WHERE id = ?", [url.path, id])
             return id
@@ -411,6 +425,99 @@ extension SharedState {
 
             playback.setVolume(5)
             #expect(rig.engine.volume == 1)
+        }
+    }
+}
+
+extension SharedState {
+    @Suite("ReplayGain generation")
+    @MainActor
+    struct ReplayGainQueueTests {
+        @Test("only the next two tracks are prepared, never the playing one")
+        func candidates() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.tracks(["a", "b", "c", "d"])
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+
+            let paths = tracks.map(\.url.path)
+            #expect(rig.playback.nextReplayGainCandidate(excluding: [])?.title == "b")
+            #expect(rig.playback.nextReplayGainCandidate(excluding: [paths[1]])?.title == "c")
+            #expect(rig.playback.nextReplayGainCandidate(excluding: [paths[1], paths[2]]) == nil)
+        }
+
+        @Test("with repeat all, the lookahead wraps to the start of the queue")
+        func wraps() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.tracks(["a", "b", "c"])
+            rig.playlists.repeatMode = .all
+            rig.playlists.playTrack(tracks[2], fromTracks: tracks)
+            await rig.report(.playing)
+
+            let titles = rig.playback.upcomingQueuePositions().map { rig.playlists.currentQueue[$0].title }
+            #expect(titles == ["a", "b"])
+        }
+
+        @Test("the next file is left alone when it is about to play")
+        func tooLate() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.tracks(["a", "b", "c"])
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+            rig.engine.duration = 100
+
+            rig.engine.currentPlaybackProgress = 50
+            #expect(rig.playback.mayRewrite(tracks[1].url))
+            rig.engine.currentPlaybackProgress = 95
+            #expect(!rig.playback.mayRewrite(tracks[1].url))
+            #expect(rig.playback.mayRewrite(tracks[2].url))
+            #expect(!rig.playback.mayRewrite(tracks[0].url))
+        }
+
+        @Test("reloading a file replaces its queue entry in place, but not the playing one")
+        func reload() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.tracks(["a", "b", "c"])
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+            let before = rig.engine.queue
+
+            rig.playback.reloadQueueEntries(for: tracks[0].url)
+            #expect(rig.engine.queue == before)
+
+            rig.playback.reloadQueueEntries(for: tracks[1].url)
+            #expect(rig.queued == ["a", "b", "c"])
+            #expect(rig.engine.queue[0] == before[0])
+            #expect(rig.engine.queue[1] != before[1])
+            #expect(rig.engine.queue[2] == before[2])
+        }
+
+        @Test("switched on, the upcoming file is tagged and reloaded")
+        func generates() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.toneTracks(["a", "b"])
+            rig.engine.duration = 100
+            UserDefaults.standard.set(true, forKey: ReplayGainGeneration.key)
+
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+            let before = rig.engine.queue
+
+            // Debounce, analysis and write all happen in the background.
+            for _ in 0..<100 where rig.engine.queue == before {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+
+            #expect(rig.engine.queue != before)
+            let next = try await CrescendoMetadataReader.hasTrackReplayGain(url: tracks[1].url)
+            let playing = try await CrescendoMetadataReader.hasTrackReplayGain(url: tracks[0].url)
+            #expect(next)
+            #expect(!playing)
         }
     }
 }

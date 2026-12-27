@@ -133,6 +133,36 @@ enum ID3v2TagWriter {
         return TrackTrim(tags: tags)
     }
 
+    /// Writes the ReplayGain user text frames and the iTunNORM comment, where missing.
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+        if try hasOnlyID3v1(url) {
+            throw TagWriteError.io("Adding an ID3v2 tag would hide the file's ID3v1 tag")
+        }
+
+        try modify(url, touching: []) { frames, version in
+            let hasGain = frames.contains {
+                $0.id == "TXXX" && userTextDescription($0.data)?.uppercased() == ReplayGainTags.gainName
+            }
+            if !hasGain {
+                setUserText(ReplayGainTags.gainName, tags.trackGain, in: &frames, version: version)
+                setUserText(ReplayGainTags.peakName, tags.trackPeak, in: &frames, version: version)
+            }
+
+            // Encoding, language, description, NUL, value. NULs and BOMs are skipped so
+            // that a UTF-16 description is recognised too.
+            let name = Array(ReplayGainTags.soundCheckName.utf8)
+            let hasSoundCheck = frames.contains { frame in
+                frame.id == "COMM" && frame.data.dropFirst(4)
+                    .filter { $0 != 0 && $0 != 0xFF && $0 != 0xFE }
+                    .starts(with: name)
+            }
+            if !hasSoundCheck {
+                let data = [0x00] + Array("eng".utf8) + name + [0x00] + Array(tags.soundCheck.utf8)
+                frames.append(ID3v2Frame(id: "COMM", flags: 0, data: data))
+            }
+        }
+    }
+
     private static func isTrim(_ frame: ID3v2Frame) -> Bool {
         guard frame.id == "TXXX", let name = userTextDescription(frame.data)?.uppercased() else { return false }
         return TrackTrim.allNames.contains(name)
@@ -188,7 +218,7 @@ enum ID3v2TagWriter {
         try modify(url, touching: []) { frames, _ in
             func isStatistic(_ frame: ID3v2Frame) -> Bool {
                 guard frame.id == "TXXX", let name = userTextDescription(frame.data)?.uppercased() else { return false }
-                return name == "LAST_PLAYED" || name == "FAVORITE"
+                return name == "LAST_PLAYED" || name == "FAVORITE" || name.hasPrefix("REPLAYGAIN_")
             }
             // Statistics and trim times are not part of a tag edit, so undo leaves them alone.
             func isKept(_ frame: ID3v2Frame) -> Bool { isStatistic(frame) || isTrim(frame) }

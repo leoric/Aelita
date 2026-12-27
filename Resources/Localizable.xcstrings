@@ -5582,6 +5582,9 @@
         }
       }
     },
+    "Measures the next two library tracks in the queue that have no ReplayGain track gain, and writes REPLAYGAIN_TRACK_GAIN and REPLAYGAIN_TRACK_PEAK (-18 LUFS) and iTunNORM (-16 LUFS) into their files. This changes your music files. Existing values are kept. Works with MP3, M4A, FLAC and Opus, mono or stereo. A track you start directly, or one reached just before it has to play, is left as it is. Values are per track, not per album. To hear the effect, turn on volume normalization in General settings." : {
+
+    },
     "Media Type" : {
       "comment" : "Metadata label in track file details.",
       "localizations" : {
@@ -10672,6 +10675,9 @@
       }
     },
     "Wow" : {
+
+    },
+    "Write ReplayGain to files *before* playing" : {
 
     },
     "Write statistics to files while playing" : {

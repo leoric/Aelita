@@ -596,6 +596,13 @@ actor MetadataSyncService {
         }
     }
 
+    // MARK: - ReplayGain
+
+    /// Adds the tags the file doesn't have yet; existing values are never replaced.
+    func writeReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+        try TagWriter.applyReplayGain(tags, to: url)
+    }
+
     // MARK: - Tags
 
     /// Writes the edit to every file, undoing the already-written ones if one fails.
