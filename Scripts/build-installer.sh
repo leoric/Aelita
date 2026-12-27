@@ -200,7 +200,6 @@ run_build() {
         -configuration '$CONFIGURATION' \
         $sign_config \
         MARKETING_VERSION='$VERSION' \
-        CURRENT_PROJECT_VERSION='$VERSION' \
         ARCHS='$arch' \
         ONLY_ACTIVE_ARCH=NO \
         $*"
@@ -634,6 +633,7 @@ print_usage() {
     echo "Usage: $0 [options]"
     echo "Options:"
     echo "  --version <version>  Specify version number (e.g., 1.0.0)"
+    echo "  --build <number>    Build number (required with --appcast)"
     echo "  --verbose           Show full build output"
     echo "  --adhoc             Ad-hoc sign, no notarization (default without a Developer ID)"
     echo "  --bypass-notary     Skip notarization (still signs with Developer ID)"
@@ -679,6 +679,7 @@ print_bypass_instructions() {
 
 # Parse arguments
 VERSION=""
+BUILD_NUMBER=""
 VERBOSE=false
 BYPASS_NOTARY=false
 DEV_BUILD=false
@@ -688,6 +689,7 @@ APPCAST=false
 while [[ $# -gt 0 ]]; do
     case $1 in
         --version) VERSION="$2"; shift 2 ;;
+        --build) BUILD_NUMBER="$2"; shift 2 ;;
         --dev) DEV_BUILD=true; shift ;;
         --appcast) APPCAST=true; shift ;;
         --verbose) VERBOSE=true; shift ;;
@@ -775,43 +777,23 @@ DMG_VERSION="$VERSION"
 
 [ "$APPCAST" = true ] && check_appcast
 
-# Calculate production build number from version string
-get_production_build_number() {
-    local version="$1"
-    # Remove any 'v' prefix and extract numbers
-    local clean_version="${version#v}"
-    IFS='.' read -r major minor patch <<< "$clean_version"
-    # Default to 0 if patch is empty
-    patch=${patch:-0}
-    echo "$((major * 100 + minor * 10 + patch))"
-}
-
-# Determine build number from version
-if [[ "$VERSION" == *"beta"* ]]; then
-    # For beta versions, use build number 1-99
-    # Extract beta number if present (e.g., 1.0.0-beta-4 becomes 4)
-    if [[ "$VERSION" =~ beta-([0-9]+) ]]; then
-        BUILD_NUMBER="${BASH_REMATCH[1]}"
-    else
-        BUILD_NUMBER="1"
-    fi
-    log "Beta version detected, using build number: $BUILD_NUMBER"
-elif [[ "$VERSION" == "dev"* ]]; then
-    # For dev versions, use last production build number
-    LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-    if [ -n "$LAST_TAG" ]; then
-        BUILD_NUMBER=$(get_production_build_number "$LAST_TAG")
-        log "Development version, using build number from tag $LAST_TAG: $BUILD_NUMBER"
-    else
-        # No tags found, fallback to build 1
-        BUILD_NUMBER="1"
-        log "Development version, no tags found, using build number: $BUILD_NUMBER"
-    fi
+# Build number: --build (from release.sh), or else the highest one in the feed.
+# It is never computed from the version, which could put it above later releases.
+if [ -n "$BUILD_NUMBER" ]; then
+    [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { error "--build needs a number"; exit 1; }
+elif [ "$APPCAST" = true ]; then
+    error "--appcast needs --build (Scripts/release.sh passes it)"
+    exit 1
 else
-    # For stable versions, use production build number based on latest tag
-    BUILD_NUMBER=$(get_production_build_number "$VERSION")
-    log "Stable version detected, calculated build number: $BUILD_NUMBER"
+    BUILD_NUMBER=$(grep -oE 'sparkle:version(>|=")[0-9]+' "$APPCAST_DIR/appcast.xml" 2>/dev/null \
+        | grep -oE '[0-9]+$' | sort -n | tail -1) || true
+    if [ -z "$BUILD_NUMBER" ]; then
+        # A low number can't block a later update
+        BUILD_NUMBER=1
+        warning "No feed in $APPCAST_DIR - using build number 1"
+    fi
 fi
+log "Using build number: $BUILD_NUMBER"
 
 # Setup paths
 BUILD_DIR="build"
@@ -843,15 +825,8 @@ for dmg in "$BUILD_DIR"/*.dmg; do
         [ "$DEV_BUILD" = true ] && echo -e "   🧪 ${YELLOW}Dev build${NC} - $DEV_BUNDLE_ID, separate library, no auto-updates"
         echo -e "   📏 Size: ${GREEN}$(du -h "$dmg" | cut -f1)${NC}"
         echo -e "   📋 SHA256: ${GREEN}$(cat "$dmg.sha256" | awk '{print $1}')${NC}"
-        if [ "$BYPASS_NOTARY" = true ]; then
-            if [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
-                echo -e "   ⚠️  ${YELLOW}Signed but not notarized${NC}"
-            else
-                echo -e "   ⚠️  ${YELLOW}Ad-hoc signed, not notarized${NC}"
-            fi
-        else
-            echo -e "   ✅ Notarized and ready for distribution"
-        fi
+        # The warning for other builds comes with the instructions below
+        [ "$BYPASS_NOTARY" = false ] && echo -e "   ✅ Notarized and ready for distribution"
         echo ""
     fi
 done

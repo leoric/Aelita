@@ -12,7 +12,7 @@ enum AppInfo {
     }
 
     static var build: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? About.appBuild
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
 
     static var versionWithBuild: String {

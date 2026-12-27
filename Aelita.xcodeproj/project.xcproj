@@ -71,6 +71,10 @@
           "target": "Aelita",
           "exclusions": [
             "build-installer.sh",
+            "build-local.sh",
+            "generate-small-icons.py",
+            "release.sh",
+            "run-tests.sh",
           ],
         },
       ],

@@ -117,7 +117,6 @@ enum About {
 
 
     static let appVersion = "2.1.2"
-    static let appBuild = "33"
     static let knownArtistsSampleFile = "known_artists_YYYYMMDD.txt"
     static var gitCommitHash: String? {
             Bundle.main.object(forInfoDictionaryKey: "GitCommitHash") as? String
