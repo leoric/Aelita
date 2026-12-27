@@ -51,6 +51,16 @@ class DatabaseManager: ObservableObject {
         let dbFilename = bundleID.hasSuffix(".debug") ? "aelita-debug.db" : "aelita.db"
         dbPath = appDirectory.appendingPathComponent(dbFilename).path
 
+        // A queued Petrichor import has to be in place before the library is opened.
+        do {
+            if try PetrichorImport.applyPending(to: URL(fileURLWithPath: dbPath), appDirectory: appDirectory) {
+                PetrichorImport.clearReplacedLibraryState(appDirectory: appDirectory)
+                Logger.info("Imported the Petrichor library")
+            }
+        } catch {
+            Logger.error("Failed to apply the Petrichor import: \(error)")
+        }
+
         // Configure database before creating the queue
         var config = Configuration()
         config.prepareDatabase { db in

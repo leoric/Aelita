@@ -16,7 +16,7 @@ import Foundation
 
 extension LibraryManager {
     // MARK: - Constants
-    private static let discoverCacheKey = "discoverCache"
+    static let discoverCacheKey = "discoverCache"
     /// `discoverUpdateInterval` governs Featured and Fresh Music together. The per-section
     /// refresh buttons don't touch it.
     private static let discoverUpdateIntervalKey = "discoverUpdateInterval"

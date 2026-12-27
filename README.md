@@ -110,6 +110,15 @@ xattr -dr com.apple.quarantine /Applications/Aelita.app
 
 Only do this for a copy downloaded from this repository's Releases page.
 
+#### Moving from Petrichor
+
+To bring your Petrichor library over, quit Petrichor, open Aelita and choose **File > Library > Import from Petrichor...**.
+Select Petrichor's data folder when asked, allow access to your music folders, then quit and reopen Aelita.
+
+Folders, tracks, playlists, ratings, favorites, play counts, radio stations, pinned items and artist and album merges
+are imported. App preferences are not. The import **replaces** your Aelita library rather than merging with it; the
+previous one is kept as `library-before-import.db` next to the database. Petrichor's library is not changed.
+
 #### Updating
 
 To update by hand, quit Aelita, download the newer DMG and replace the app in Applications. Your library is stored

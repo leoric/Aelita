@@ -236,6 +236,10 @@ extension AelitaApp {
                 addFolderMenuItem()
                 refreshLibraryMenuItem()
                 mergeDuplicateAlbumsMenuItem()
+
+                Divider()
+
+                importFromPetrichorMenuItem()
             } label: {
                 Text("Library")
             }
@@ -340,6 +344,14 @@ extension AelitaApp {
             appCoordinator.libraryManager.requestAutoAlbumMerge()
         } label: {
             Text("Merge Duplicate Albums...")
+        }
+    }
+
+    private func importFromPetrichorMenuItem() -> some View {
+        Button {
+            appCoordinator.libraryManager.importFromPetrichor()
+        } label: {
+            Text("Import from Petrichor...")
         }
     }
 

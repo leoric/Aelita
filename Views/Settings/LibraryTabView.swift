@@ -475,6 +475,11 @@ struct LibraryTabView: View {
 
         AppCoordinator.shared?.clearSavedPlaybackSession()
 
+        // A reset also cancels an import that is still waiting for a restart.
+        if let appDirectory = try? DatabaseManager.appDirectory() {
+            PetrichorImport.discardPending(in: appDirectory)
+        }
+
         if alsoResetPreferences {
             if let bundleID = Bundle.main.bundleIdentifier {
                 // Before the preferences go, as they say where the token is.

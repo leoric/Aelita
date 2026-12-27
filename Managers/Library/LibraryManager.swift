@@ -22,6 +22,7 @@ class LibraryManager: ObservableObject {
     /// The Explore folders listed in the Home sidebar. Kept here so that they outlive the view.
     @Published private(set) var exploreFolders: [ExploreFolderInfo] = []
     @Published var isScanning: Bool = false
+    var isImportingLibrary = false
     @Published var isInitialOnboardingScan: Bool = false
     @Published var hasReachedInitialScanThreshold: Bool = false
     @Published var scanStatusMessage: String = ""
