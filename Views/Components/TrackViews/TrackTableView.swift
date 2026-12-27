@@ -118,13 +118,27 @@ struct TrackTableView: View {
     /// In two-line rows the Artist column also holds the album and sorts four ways
     /// (see `ArtistAlbumSortState`); the table is shown a placeholder sort for its header.
     private var tableSortOrder: Binding<[KeyPathComparator<Track>]> {
-        guard twoLineLayout else { return $sortOrder }
-        return Binding(
-            get: { ArtistAlbumSortState.tableSortOrder(for: sortOrder) },
-            set: { newValue in
-                sortOrder = ArtistAlbumSortState.sortOrder(fromTable: newValue, current: sortOrder)
-            }
+        Binding(
+            get: { twoLineLayout ? ArtistAlbumSortState.tableSortOrder(for: sortOrder) : sortOrder },
+            set: { newValue in applyHeaderSort(newValue) }
         )
+    }
+
+    private func applyHeaderSort(_ newValue: [KeyPathComparator<Track>]) {
+        let shown = twoLineLayout ? ArtistAlbumSortState.tableSortOrder(for: sortOrder) : sortOrder
+        guard newValue != shown else { return }
+
+        let chosen = twoLineLayout
+            ? ArtistAlbumSortState.sortOrder(fromTable: newValue, current: sortOrder)
+            : newValue
+        guard let primary = chosen.first else { return }
+
+        var previous = isCustomSort ? [] : sortOrder
+        // Artist / Album is one column: stepping through its states replaces its own level.
+        if twoLineLayout, chosen != newValue, ArtistAlbumSortState(sortOrder: sortOrder) != nil {
+            previous = Array(previous.dropFirst())
+        }
+        sortOrder = TrackSortHistory.adding(primary, after: previous)
     }
 
     private var artistColumnTitle: String {
@@ -256,8 +270,7 @@ struct TrackTableView: View {
                     }
 
                     if let playlistID = playlistID {
-                        PlaylistSortManager.shared.setSortField(TrackSortField.detect(from: newValue), for: playlistID)
-                        PlaylistSortManager.shared.setSortAscending(TrackSortField.isAscending(from: newValue), for: playlistID)
+                        PlaylistSortManager.shared.setSortOrder(newValue, for: playlistID)
                     }
 
                     performBackgroundSort(with: newValue)
@@ -823,7 +836,7 @@ struct TrackTableView: View {
         sortGeneration += 1
         
         // Check if we're sorted by favorites
-        let isSortedByFavorites = TrackSortField.detect(from: sortOrder) == .favorite
+        let isSortedByFavorites = !isCustomSort && TrackSortHistory.uses(.favorite, in: sortOrder)
         
         if isSortedByFavorites {
             // Create new array to ensure SwiftUI Table updates as
@@ -904,8 +917,9 @@ private extension TrackTableView {
         }
 
         sortGeneration += 1
-        let sortField = TrackSortField.detect(from: sortOrder)
-        if sortField == .playCount || sortField == .lastPlayedDate {
+        let isSortedByPlayStats = TrackSortHistory.uses(.playCount, in: sortOrder)
+            || TrackSortHistory.uses(.lastPlayedDate, in: sortOrder)
+        if !isCustomSort && isSortedByPlayStats {
             sortedTracks = patched.sorted(using: sortOrder)
         } else {
             sortedTracks = patched
@@ -925,7 +939,7 @@ private extension TrackTableView {
         trackRatings[trackId] = updatedTrack.rating ?? 0
         sortGeneration += 1
 
-        if TrackSortField.detect(from: sortOrder) == .rating {
+        if !isCustomSort && TrackSortHistory.uses(.rating, in: sortOrder) {
             // New array so the Table refreshes after the re-sort (see the favorites handler).
             var updatedTracks = sortedTracks
             updatedTracks[index].rating = updatedTrack.rating

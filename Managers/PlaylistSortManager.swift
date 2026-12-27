@@ -58,6 +58,27 @@ class PlaylistSortManager: ObservableObject {
         objectWillChange.send()
     }
 
+    /// The stored column and direction, followed by its tie-breakers.
+    func getSortOrder(for playlistID: UUID) -> [KeyPathComparator<Track>] {
+        let primary = getSortField(for: playlistID)
+            .getComparator(ascending: getSortAscending(for: playlistID))
+        let stored = UserDefaults.standard.array(forKey: tieBreakerKey(for: playlistID))
+        return [primary] + TrackSortPreferences.decode(stored)
+    }
+
+    func setSortOrder(_ sortOrder: [KeyPathComparator<Track>], for playlistID: UUID) {
+        UserDefaults.standard.set(
+            TrackSortPreferences.encode(sortOrder.dropFirst()),
+            forKey: tieBreakerKey(for: playlistID)
+        )
+        setSortField(TrackSortField.detect(from: sortOrder), for: playlistID)
+        setSortAscending(TrackSortField.isAscending(from: sortOrder), for: playlistID)
+    }
+
+    private func tieBreakerKey(for playlistID: UUID) -> String {
+        "playlistSortThen-\(playlistID.uuidString)"
+    }
+
     // MARK: - Migration
 
     /// Migrate from the old "playlistSortCriteria" key to "playlistSortFields".

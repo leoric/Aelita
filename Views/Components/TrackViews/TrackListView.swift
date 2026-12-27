@@ -286,7 +286,7 @@ struct TrackListView: View {
 
         guard let index = sortedTracks.firstIndex(where: { $0.trackId == trackId }) else { return }
 
-        if TrackSortField.detect(from: sortOrder) == .favorite {
+        if !isCustomSort && TrackSortHistory.uses(.favorite, in: sortOrder) {
             var updated = sortedTracks
             updated[index].isFavorite = updatedTrack.isFavorite
             sortedTracks = updated.sorted(using: sortOrder)

@@ -80,6 +80,10 @@ enum TrackSortField: String, CaseIterable {
         return comparatorMatch(for: firstSort)?.field ?? .title
     }
 
+    static func field(of comparator: KeyPathComparator<Track>) -> TrackSortField? {
+        comparatorMatch(for: comparator)?.field
+    }
+
     static func isAscending(from sortOrder: [KeyPathComparator<Track>]) -> Bool {
         guard let firstSort = sortOrder.first else { return true }
         return comparatorMatch(for: firstSort)?.ascending ?? true
@@ -115,6 +119,45 @@ enum TrackSortField: String, CaseIterable {
     }
 }
 
+// MARK: - Sort History
+
+/// A sort order is the chosen column followed by the ones chosen before it, which order
+/// the rows that tie.
+enum TrackSortHistory {
+    /// Columns compared, the current one included.
+    static let depth = 3
+
+    /// `comparator` as the new primary sort, with `previous` breaking its ties. A column
+    /// appears once, so changing its direction leaves the other levels alone.
+    static func adding(
+        _ comparator: KeyPathComparator<Track>,
+        after previous: [KeyPathComparator<Track>]
+    ) -> [KeyPathComparator<Track>] {
+        var result = [comparator]
+        for older in previous where result.count < depth {
+            if !result.contains(where: { isSameColumn($0, older) }) {
+                result.append(older)
+            }
+        }
+        return result
+    }
+
+    /// Whether `field` takes part in the sort at any level.
+    static func uses(_ field: TrackSortField, in sortOrder: [KeyPathComparator<Track>]) -> Bool {
+        sortOrder.contains { TrackSortField.field(of: $0) == field }
+    }
+
+    private static func isSameColumn(
+        _ lhs: KeyPathComparator<Track>,
+        _ rhs: KeyPathComparator<Track>
+    ) -> Bool {
+        if let field = TrackSortField.field(of: lhs) {
+            return field == TrackSortField.field(of: rhs)
+        }
+        return lhs.keyPath == rhs.keyPath
+    }
+}
+
 enum TrackSortPreferences {
     static let globalKey = "trackTableSortOrder"
 
@@ -125,13 +168,33 @@ enum TrackSortPreferences {
               let field = TrackSortField.from(storageKey: key) else {
             return [KeyPathComparator(\Track.title, order: .forward)]
         }
-        return [field.getComparator(ascending: ascending)]
+        return [field.getComparator(ascending: ascending)] + decode(savedSort["then"])
     }
 
     static func save(_ sortOrder: [KeyPathComparator<Track>], key: String = globalKey) {
         let field = TrackSortField.detect(from: sortOrder)
         let ascending = TrackSortField.isAscending(from: sortOrder)
-        UserDefaults.standard.set(["key": field.storageKey, "ascending": ascending], forKey: key)
+        UserDefaults.standard.set(
+            ["key": field.storageKey, "ascending": ascending, "then": encode(sortOrder.dropFirst())],
+            forKey: key
+        )
+    }
+
+    /// The tie-breaking levels in property list form.
+    static func encode(_ comparators: ArraySlice<KeyPathComparator<Track>>) -> [[String: Any]] {
+        comparators.compactMap { comparator in
+            guard let field = TrackSortField.field(of: comparator) else { return nil }
+            return ["key": field.storageKey, "ascending": comparator.order == .forward]
+        }
+    }
+
+    static func decode(_ stored: Any?) -> [KeyPathComparator<Track>] {
+        (stored as? [[String: Any]] ?? []).compactMap { level in
+            guard let key = level["key"] as? String,
+                  let ascending = level["ascending"] as? Bool,
+                  let field = TrackSortField.from(storageKey: key) else { return nil }
+            return field.getComparator(ascending: ascending)
+        }
     }
 }
 
@@ -323,15 +386,23 @@ struct TrackTableOptionsDropdown: View {
 
     private func setSortField(_ field: TrackSortField) {
         let isCustom = field == .custom
+        let newComparator = field.getComparator(ascending: isAscending)
+        // A hand-arranged order isn't a column, so nothing carries over to or from it.
+        let newSortOrder = isCustom || isCustomSort
+            ? [newComparator]
+            : TrackSortHistory.adding(newComparator, after: sortOrder)
         isCustomSort = isCustom
 
         if let playlistID = playlistID {
-            PlaylistSortManager.shared.setSortField(field, for: playlistID)
+            if isCustom {
+                PlaylistSortManager.shared.setSortField(field, for: playlistID)
+            } else {
+                PlaylistSortManager.shared.setSortOrder(newSortOrder, for: playlistID)
+            }
         }
 
-        let newComparator = field.getComparator(ascending: isAscending)
         guard usesGlobalSortOrder || playlistID != nil else {
-            sortOrder = [newComparator]
+            sortOrder = newSortOrder
             return
         }
         let userDefaultsKey = playlistID != nil ? "playlistTableSortOrder" : "trackTableSortOrder"
@@ -340,7 +411,7 @@ struct TrackTableOptionsDropdown: View {
             name: .trackTableSortChanged,
             object: nil,
             userInfo: [
-                "sortOrder": [newComparator],
+                "sortOrder": newSortOrder,
                 "userDefaultsKey": userDefaultsKey,
                 "isCustomSort": isCustom
             ]
@@ -348,24 +419,27 @@ struct TrackTableOptionsDropdown: View {
     }
 
     private func setSortAscending(_ ascending: Bool) {
-        let newComparator = currentSortField.getComparator(ascending: ascending)
+        let newSortOrder = TrackSortHistory.adding(
+            currentSortField.getComparator(ascending: ascending),
+            after: sortOrder
+        )
 
         guard usesGlobalSortOrder || playlistID != nil else {
-            sortOrder = [newComparator]
+            sortOrder = newSortOrder
             return
         }
 
         let userDefaultsKey = playlistID != nil ? "playlistTableSortOrder" : "trackTableSortOrder"
 
         if let playlistID = playlistID {
-            PlaylistSortManager.shared.setSortAscending(ascending, for: playlistID)
+            PlaylistSortManager.shared.setSortOrder(newSortOrder, for: playlistID)
         }
 
         NotificationCenter.default.post(
             name: .trackTableSortChanged,
             object: nil,
             userInfo: [
-                "sortOrder": [newComparator],
+                "sortOrder": newSortOrder,
                 "userDefaultsKey": userDefaultsKey,
                 "isCustomSort": false
             ]

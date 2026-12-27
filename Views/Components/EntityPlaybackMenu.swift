@@ -131,8 +131,7 @@ struct EntityPlaybackMenu {
         if sortManager.hasSortPreference(for: playlist.id) {
             let field = sortManager.getSortField(for: playlist.id)
             guard field != .custom else { return tracks }
-            let ascending = sortManager.getSortAscending(for: playlist.id)
-            return tracks.sorted(using: [field.getComparator(ascending: ascending)])
+            return tracks.sorted(using: sortManager.getSortOrder(for: playlist.id))
         }
 
         if let criteria = playlist.smartCriteria, let sortBy = criteria.sortBy {

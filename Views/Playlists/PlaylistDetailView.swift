@@ -456,8 +456,7 @@ struct PlaylistDetailView: View {
                     userInfo: ["isCustomSort": true]
                 )
             } else {
-                let ascending = sortManager.getSortAscending(for: playlistID)
-                playlistSortOrder = [field.getComparator(ascending: ascending)]
+                playlistSortOrder = sortManager.getSortOrder(for: playlistID)
             }
             return
         }
