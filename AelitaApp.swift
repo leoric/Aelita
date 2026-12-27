@@ -450,9 +450,9 @@ extension AelitaApp {
         } label: {
             Text("Select Playing Track")
         }
+        // Never disabled: menus don't observe the player, so a stale disabled state would
+        // swallow Cmd+G. With nothing playing the command does nothing.
         .keyboardShortcut("g", modifiers: .command)
-        .disabled(appCoordinator.playbackManager.currentTrack == nil)
-        .id(menuUpdateTrigger)
     }
 
     private func selectionFollowsPlaybackToggle() -> some View {

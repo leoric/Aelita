@@ -329,6 +329,7 @@ struct TrackTableView: View {
                     needsSelectionCarryOver = false
                     carrySelectionOver(from: oldRows, to: newRows)
                 }
+                followInNewList(from: oldRows, to: newRows)
                 rebuildArtistTrackSections()
             }
             .onChange(of: fallbackSortOrder) {
@@ -1096,6 +1097,19 @@ private extension TrackTableView {
             return
         }
         scrollToSelectionToken += 1
+    }
+
+    /// "Selection follows playback" also applies to a list that has just appeared, not only
+    /// when the track changes. Edits to the list on screen leave the selection alone.
+    private func followInNewList(from oldRows: [Track], to newRows: [Track]) {
+        guard selectionFollowsPlayback,
+              !newRows.contains(where: { selection.contains($0.id) }),
+              Set(oldRows.map(\.id)).isDisjoint(with: newRows.map(\.id))
+        else { return }
+        // Let the table lay out first, so that it can be scrolled.
+        DispatchQueue.main.async {
+            followPlayback(once: false)
+        }
     }
 
     /// Selects the playing track if this table was just opened to show it.
