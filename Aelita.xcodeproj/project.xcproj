@@ -174,7 +174,7 @@
         "MACOSX_DEPLOYMENT_TARGET": "15.0",
         "MARKETING_VERSION[config=Debug]": "Development Build",
         "MARKETING_VERSION[config=Dev]": "Development Build",
-        "MARKETING_VERSION[config=Release]": "2.0.0",
+        "MARKETING_VERSION[config=Release]": "2.1.0",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Debug]": "org.Aelita.debug",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Dev]": "org.Aelita.debug",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Release]": "org.Aelita",
