@@ -43,6 +43,7 @@ private enum MainWindowPanelState: String {
 }
 
 private let mainWindowPanelStateKey = "mainWindowPanelState"
+private let mainWindowTabKey = "mainWindowTab"
 
 struct ContentView: View {
     @EnvironmentObject var playbackManager: PlaybackManager
@@ -100,6 +101,14 @@ struct ContentView: View {
         let raw = UserDefaults.standard.string(forKey: mainWindowPanelStateKey)
         let restoredPanel = MainWindowPanelState(rawValue: raw ?? "") ?? .none
         _rightSidebarContent = State(initialValue: restoredPanel.content)
+
+        let rawTab = UserDefaults.standard.string(forKey: mainWindowTabKey)
+        var restoredTab = Sections(rawValue: rawTab ?? "") ?? .home
+        // The Folders tab may have been turned off since it was last open.
+        if restoredTab == .folders && !UserDefaults.standard.bool(forKey: "showFoldersTab") {
+            restoredTab = .home
+        }
+        _selectedTab = State(initialValue: restoredTab)
     }
 
     // The modifier chain is split into stages so the type checker can handle each one.
@@ -185,6 +194,9 @@ struct ContentView: View {
                 if !enabled && rightSidebarContent == .history {
                     rightSidebarContent = .none
                 }
+            }
+            .onChange(of: selectedTab) { _, newValue in
+                UserDefaults.standard.set(newValue.rawValue, forKey: mainWindowTabKey)
             }
             .onChange(of: rightSidebarContent) { _, newValue in
                 mainWindowPanelState = MainWindowPanelState(content: newValue)
