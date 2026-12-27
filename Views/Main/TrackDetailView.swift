@@ -29,6 +29,7 @@ struct TrackDetailView: View {
     @State private var gradientColors: [Color] = []
     @State private var gradientTask: Task<Void, Never>?
     @State private var isSettingCover = false
+    @State private var fullSizeCoverTask: Task<Void, Never>?
 
     /// Width of the cover art, in points (doubles on a 2x display).
     private static let artworkWidth: CGFloat = 300
@@ -206,7 +207,11 @@ struct TrackDetailView: View {
         .onReceive(NotificationCenter.default.publisher(for: .trackTagsReloadNeeded)) { _ in
             loadFullTrack()
         }
-        .onDisappear { gradientTask?.cancel() }
+        .onDisappear {
+            gradientTask?.cancel()
+            fullSizeCoverTask?.cancel()
+            CoverArtViewer.shared.dismiss()
+        }
     }
 
     private func applyTagEdit(_ edit: TagEdit, toTrackIds trackIds: Set<Int64>) {
@@ -418,6 +423,11 @@ struct TrackDetailView: View {
                 .frame(width: Self.artworkWidth, height: Self.artworkWidth)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+                .onTapGesture { showFullSizeCover(data, trackURL: track.url) }
+                .pointerStyle(.link)
+                .help("Click to view full size")
+                .accessibilityAddTraits(.isButton)
         } else {
             MissingArtworkPlaceholder(.elsewhere, iconFillsFrame: true) {
                 RoundedRectangle(cornerRadius: 12)
@@ -444,6 +454,11 @@ struct TrackDetailView: View {
                     .frame(width: Self.artworkWidth, height: Self.artworkWidth)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                    .onTapGesture { showFullSizeCover(artworkData, trackURL: fullTrack.url) }
+                    .pointerStyle(.link)
+                    .help("Click to view full size")
+                    .accessibilityAddTraits(.isButton)
                     .id(fullTrack.id)
             } else if hasMixedArtwork {
                 // The selection's covers differ, so the app icon stands in for all of them,
@@ -474,6 +489,17 @@ struct TrackDetailView: View {
     }
 
     // MARK: - Cover Art
+
+    private func showFullSizeCover(_ data: Data, trackURL: URL) {
+        // Taken at click time: reading the file can take a moment on a slow drive.
+        guard let window = NSApp.keyWindow else { return }
+        fullSizeCoverTask?.cancel()
+        fullSizeCoverTask = Task {
+            guard let image = await FullSizeCoverLoader.load(shown: data, trackURL: trackURL),
+                  !Task.isCancelled else { return }
+            CoverArtViewer.shared.show(image, over: window)
+        }
+    }
 
     /// The cover file chosen for one folder, with the tracks it is for.
     private struct CoverTarget {

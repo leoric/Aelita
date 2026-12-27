@@ -21,6 +21,12 @@ struct CrescendoMetadataReader: MetadataReader {
         }
     }
 
+    /// Every embedded picture's original bytes.
+    static func embeddedArtwork(from url: URL) async -> [Data] {
+        let source = try? await Crescendo.CrescendoMetadataReader.read(from: url)
+        return source?.pictures.map(\.data) ?? []
+    }
+
     func extractMetadata(
         from url: URL,
         externalArtwork: Data?,
