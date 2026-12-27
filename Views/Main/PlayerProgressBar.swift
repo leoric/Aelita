@@ -408,16 +408,20 @@ final class NativePlayerProgressView: NSView {
     }
 
     private func updateColors() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        trackLayer.backgroundColor = neutral.withAlphaComponent(compactStreamIndicator ? 0.3 : 0.2).cgColor
-        fillLayer.backgroundColor = accent.withAlphaComponent(isStream ? 0.45 : 1).cgColor
-        bufferingLayer.backgroundColor = accent.withAlphaComponent(0.6).cgColor
-        liveDotLayer.backgroundColor = NSColor.systemRed.cgColor
-        thumbLayer.backgroundColor = accent.cgColor
-        leadingTrimLayer.backgroundColor = NSColor.systemGray.withAlphaComponent(0.6).cgColor
-        trailingTrimLayer.backgroundColor = leadingTrimLayer.backgroundColor
-        CATransaction.commit()
+        // `cgColor` freezes a dynamic color against the current drawing appearance, which
+        // outside of drawing callbacks isn't necessarily the one this view is shown in.
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            trackLayer.backgroundColor = neutral.withAlphaComponent(compactStreamIndicator ? 0.3 : 0.2).cgColor
+            fillLayer.backgroundColor = accent.withAlphaComponent(isStream ? 0.45 : 1).cgColor
+            bufferingLayer.backgroundColor = accent.withAlphaComponent(0.6).cgColor
+            liveDotLayer.backgroundColor = NSColor.systemRed.cgColor
+            thumbLayer.backgroundColor = accent.cgColor
+            leadingTrimLayer.backgroundColor = NSColor.systemGray.withAlphaComponent(0.6).cgColor
+            trailingTrimLayer.backgroundColor = leadingTrimLayer.backgroundColor
+            CATransaction.commit()
+        }
     }
 
     private func updateThumbVisibility() {
@@ -427,7 +431,9 @@ final class NativePlayerProgressView: NSView {
     private func updateStreamAnimations(bufferWidth: CGFloat) {
         bufferingLayer.isHidden = !isStream || !isBuffering
         liveDotLayer.isHidden = !isStream || (!isPlaying && (!isBuffering || !compactStreamIndicator))
-        liveDotLayer.backgroundColor = (isBuffering ? accent : NSColor.systemRed).cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            liveDotLayer.backgroundColor = (isBuffering ? accent : NSColor.systemRed).cgColor
+        }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
         if bufferingLayer.isHidden || reduceMotion {
