@@ -34,6 +34,8 @@ class LibraryManager: ObservableObject {
     @Published var consolidationStatus: String = ""
     /// Set when a consolidation ends; the Library settings tab flashes its consolidate row.
     @Published var lastConsolidationOutcome: LibraryRefreshOutcome?
+    /// Set when optimizing the database ends; the Library settings tab flashes its optimize row.
+    @Published var lastOptimizeOutcome: LibraryRefreshOutcome?
     @Published var globalSearchText: String = "" {
         didSet {
             searchTextDidChange()

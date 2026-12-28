@@ -330,16 +330,18 @@ extension LibraryManager {
                         let savedMB = Double(spaceSaved) / (1024.0 * 1024.0)
                         NotificationManager.shared.addMessage(
                             .info,
-                            String(localized: "Database optimization completed - reclaimed \(String(format: "%.1f", savedMB)) MB")
+                            String(localized: "Library optimized - reclaimed \(String(format: "%.1f", savedMB)) MB")
                         )
                     } else {
-                        NotificationManager.shared.addMessage(.info, String(localized: "Database optimization completed"))
+                        NotificationManager.shared.addMessage(.info, String(localized: "Library optimized"))
                     }
+                    lastOptimizeOutcome = LibraryRefreshOutcome(hadErrors: false)
                 }
             } catch {
                 Logger.error("Database \(context) failed: \(error)")
                 await MainActor.run {
-                    NotificationManager.shared.addMessage(.error, String(localized: "Database optimization failed"))
+                    NotificationManager.shared.addMessage(.error, String(localized: "Failed to optimize library"))
+                    lastOptimizeOutcome = LibraryRefreshOutcome(hadErrors: true)
                 }
             }
         }

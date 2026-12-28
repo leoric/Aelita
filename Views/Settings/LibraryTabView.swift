@@ -293,7 +293,7 @@ struct LibraryTabView: View {
             infoButton(
                 isPresented: $showOptimizeInfo,
                 // swiftlint:disable:next line_length
-                text: String(localized: "Removes references to library data that no longer exists on disk and compacts the database to reclaim space.")
+                text: String(localized: "Removes unused entries from the library database and compacts it to reclaim space.")
             )
 
             Spacer()
@@ -303,6 +303,7 @@ struct LibraryTabView: View {
             })
             .disabled(isLibraryUpdateInProgress)
         }
+        .modifier(OutcomeBlink(outcome: libraryManager.lastOptimizeOutcome))
     }
 
     private var consolidateRow: some View {
