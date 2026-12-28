@@ -31,7 +31,7 @@ DEV_APP_NAME="Aelita Dev"
 
 # DMG window appearance. Sizes are in points; the background is rendered at 1x
 # and 2x. DMG_BG_BLUR is a percentage of a 30 pt Gaussian blur.
-DMG_BG_IMAGE=".github/assets/hero_screenshot.png"
+DMG_BG_IMAGE=".github/assets/screenshot.avif"
 DMG_BG_BLUR=15
 DMG_WINDOW_W=600
 DMG_WINDOW_H=600

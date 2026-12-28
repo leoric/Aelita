@@ -39,12 +39,12 @@ enum AppIconArtwork {
         return image
     }()
 
-    /// `icon_512x512@2x.png` itself, 1024 px, as the bundled `AppIconArtwork.png`. The asset
+    /// `icon_512x512@2x.png` itself, 1024 px, as the bundled `AppIconArtwork.heic`. The asset
     /// catalog's copy of that file (a link to this one) is turned into an icon by the compiler,
     /// not kept as a resource. Unlike `image`, this is not re-rendered by the system, so large
     /// frames show the real artwork.
     static let largeImage: NSImage = {
-        guard let url = Bundle.main.url(forResource: "AppIconArtwork", withExtension: "png"),
+        guard let url = Bundle.main.url(forResource: "AppIconArtwork", withExtension: "heic"),
               let artwork = NSImage(contentsOf: url) else { return AppIconArtwork.image }
         return artwork
     }()

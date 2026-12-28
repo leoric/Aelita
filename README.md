@@ -4,13 +4,8 @@
 <h3>Aelita</h3>
 <p>A music player for macOS</p>
 </div>
-
-<br/>
-
 <div align="center">
-
-<img src=".github/assets/hero_screenshot.png" width="824" alt="Screenshot"/><br/>
-
+<img src=".github/assets/screenshot.avif" width="824" alt="Screenshot"/><br/>
 </div>
 
 ---
