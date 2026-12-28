@@ -6,8 +6,8 @@ struct HomeSidebarView: View {
     @Binding var selectedItem: HomeSidebarItem?
     
     @State private var allItems: [HomeSidebarItem] = []
-    @State private var hasLoadedInitialCounts = false
     @State private var pinnedItemTrackCounts: [Int64: Int] = [:]
+    @State private var pendingCountUpdate: Task<Void, Never>?
     @State private var playlistToDelete: Playlist?
     @State private var showingDeleteConfirmation = false
     @ObservedObject private var radioManager = InternetRadioManager.shared
@@ -66,13 +66,6 @@ struct HomeSidebarView: View {
         .onAppear {
             updateAllItems()
             reloadExploreFolders()
-
-            if !hasLoadedInitialCounts {
-                hasLoadedInitialCounts = true
-                Task {
-                    await updatePinnedItemTrackCounts()
-                }
-            }
         }
         .onChange(of: libraryManager.tracks.count) {
             updateAllItems()
@@ -110,9 +103,6 @@ struct HomeSidebarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
             updateAllItems()
             reloadExploreFolders()
-            Task {
-                await updatePinnedItemTrackCounts()
-            }
         }
     }
 
@@ -146,6 +136,7 @@ struct HomeSidebarView: View {
                 ? [HomeSidebarItem(type: .internetRadio, stationCount: radioManager.stations.count)] + stationPins
                 : stationPins
             restoreSelection(defaultType: .internetRadio)
+            scheduleTrackCountUpdate()
             return
         }
 
@@ -170,8 +161,22 @@ struct HomeSidebarView: View {
         restoreSelection(defaultType: .discover)
         
         // Update track counts asynchronously to avoid blocking UI
-        Task {
-            await updatePinnedItemTrackCounts()
+        scheduleTrackCountUpdate()
+    }
+
+    /// One change often fires several of the triggers above, so wait for them to settle
+    /// and count once.
+    private func scheduleTrackCountUpdate() {
+        pendingCountUpdate?.cancel()
+        pendingCountUpdate = Task {
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+            } catch {
+                return
+            }
+            // A separate task, so a later trigger can't cancel a read that has started:
+            // a cancelled read fails and would show wrong counts.
+            Task { await updatePinnedItemTrackCounts() }
         }
     }
     
