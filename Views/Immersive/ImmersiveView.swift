@@ -47,6 +47,7 @@ private struct ImmersiveLayout {
 struct ImmersiveView: View {
     @EnvironmentObject var playbackManager: PlaybackManager
     @EnvironmentObject var playlistManager: PlaylistManager
+    @EnvironmentObject var libraryManager: LibraryManager
 
     /// Owned by ContentView; the close button / Esc set this false to dismiss.
     @Binding var isPresented: Bool
@@ -74,6 +75,8 @@ struct ImmersiveView: View {
     // stored value instead of re-deriving luminance on every body evaluation.
     @State private var adaptiveText: Color = .white
     @State private var showingClearConfirmation = false
+    @State private var isSettingCover = false
+    @State private var fullSizeCoverTask: Task<Void, Never>?
 
     // Gates the gradient crossfade so the first (seeded) gradient appears instantly
     // and slides up with the view, rather than fading in independently. Later track
@@ -177,6 +180,15 @@ struct ImmersiveView: View {
         .onChange(of: playbackManager.nowPlayingSource?.id) {
             refreshArtwork()
             updateGradientColors()
+        }
+        // The same track can gain artwork: loaded late, or added from its folder.
+        .onChange(of: playbackManager.currentTrack?.artworkFingerprint) {
+            refreshArtwork()
+            updateGradientColors()
+        }
+        .onDisappear {
+            fullSizeCoverTask?.cancel()
+            CoverArtViewer.shared.dismiss()
         }
         .onChange(of: colorScheme) {
             updateGradientColors()
@@ -334,8 +346,16 @@ struct ImmersiveView: View {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: side, height: side)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .shadow(color: .black.opacity(0.4), radius: 24 * (side / 460), x: 0, y: 12 * (side / 460))
+                    .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .onTapGesture { showFullSizeCover() }
+                    .pointerStyle(.link)
+                    .help("Click to view full size")
+                    .accessibilityAddTraits(.isButton)
             } else {
-                MissingArtworkPlaceholder(.player) {
+                MissingArtworkPlaceholder(.player, iconFillsFrame: true) {
                     Rectangle()
                         .fill(Color.white.opacity(0.08))
                         .overlay(
@@ -343,12 +363,58 @@ struct ImmersiveView: View {
                                 .font(.system(size: side * 0.2, weight: .light))
                                 .foregroundColor(.white.opacity(0.5))
                         )
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                        .shadow(color: .black.opacity(0.4), radius: 24 * (side / 460), x: 0, y: 12 * (side / 460))
                 }
+                .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .onTapGesture(count: 2) { chooseCover() }
+                .help(canAddCover ? String(localized: "Double-click to add cover art") : "")
             }
         }
         .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .shadow(color: .black.opacity(0.4), radius: 24 * (side / 460), x: 0, y: 12 * (side / 460))
+    }
+
+    // MARK: - Cover Art
+
+    /// Only a library track can be given a cover; stations and outside files cannot.
+    private var canAddCover: Bool {
+        !hasStation && playbackManager.currentTrack?.trackId != nil
+    }
+
+    private func showFullSizeCover() {
+        // Taken at click time: reading the file can take a moment on a slow drive.
+        guard let window = NSApp.keyWindow,
+              let data = playbackManager.nowPlayingSource?.artworkData,
+              let url = playbackManager.currentStation?.playableURL ?? playbackManager.currentTrack?.url
+        else { return }
+        fullSizeCoverTask?.cancel()
+        fullSizeCoverTask = Task {
+            guard let image = await FullSizeCoverLoader.load(shown: data, trackURL: url),
+                  !Task.isCancelled else { return }
+            CoverArtViewer.shared.show(image, over: window)
+        }
+    }
+
+    /// Double-click on an empty cover.
+    private func chooseCover() {
+        guard !isSettingCover, canAddCover,
+              var fullTrack = playbackManager.currentFullTrack,
+              fullTrack.trackId == playbackManager.currentTrack?.trackId else { return }
+
+        // The player may not have loaded a cover the library already holds.
+        libraryManager.databaseManager.populateAlbumArtworkForFullTrack(&fullTrack)
+        guard fullTrack.artworkData == nil else { return }
+
+        let targets = CoverArtSetter.chooseTargets(for: [fullTrack])
+        guard !targets.isEmpty else { return }
+
+        isSettingCover = true
+        Task {
+            defer { isSettingCover = false }
+            guard await !CoverArtSetter.save(targets, libraryManager: libraryManager).isEmpty else { return }
+            // Track Info may be open behind immersive mode.
+            NotificationCenter.default.post(name: .trackTagsReloadNeeded, object: nil)
+        }
     }
 
     // MARK: - Panel Box

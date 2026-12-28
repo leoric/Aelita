@@ -501,31 +501,11 @@ struct TrackDetailView: View {
         }
     }
 
-    /// The cover file chosen for one folder, with the tracks it is for.
-    private struct CoverTarget {
-        let file: URL
-        let tracks: [FullTrack]
-    }
-
-    /// Double-click on an empty cover. The selected tracks are grouped by folder: tracks that
-    /// share a folder get one cover, read once, and each further folder is handled on its own.
-    /// A folder uses the one cover file it holds, or asks when it holds none or several.
+    /// Double-click on an empty cover.
     private func chooseCover() {
         guard !isSettingCover else { return }
 
-        var folders: [URL] = []
-        var tracksByFolder: [URL: [FullTrack]] = [:]
-        for track in fullTracks where track.url.isFileURL && track.trackId != nil {
-            let folder = track.url.deletingLastPathComponent()
-            if tracksByFolder[folder] == nil { folders.append(folder) }
-            tracksByFolder[folder, default: []].append(track)
-        }
-
-        var targets: [CoverTarget] = []
-        for folder in folders {
-            guard let group = tracksByFolder[folder], let file = coverFile(in: folder) else { continue }
-            targets.append(CoverTarget(file: file, tracks: group))
-        }
+        let targets = CoverArtSetter.chooseTargets(for: fullTracks)
         guard !targets.isEmpty else { return }
 
         let shownIds = Set(fullTracks.compactMap(\.trackId))
@@ -533,90 +513,15 @@ struct TrackDetailView: View {
         Task { await setCovers(targets, shownIds: shownIds) }
     }
 
-    /// The folder's one cover file, or the file picked when there is none or several;
-    /// nil when the picker is cancelled, which skips just that folder.
-    private func coverFile(in folder: URL) -> URL? {
-        let candidates = AlbumArtFormat.coverFiles(in: folder)
-        if candidates.count == 1 { return candidates[0] }
-
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.image]
-        panel.directoryURL = folder
-        panel.message = folder.lastPathComponent
-        panel.prompt = String(localized: "Choose")
-        guard panel.runModal() == .OK else { return nil }
-        return panel.url
-    }
-
-    /// The file's bytes, recompressed the way scanned folder covers are; nil if unreadable.
-    private static func loadCoverData(from file: URL) async -> Data? {
-        guard let data = await ArtworkImageLoader.readFile(
-            from: file,
-            maxBytes: Int64(AlbumArtFormat.maxArtworkSize)
-        ) else { return nil }
-        return await Task.detached(priority: .userInitiated) {
-            ImageUtils.compressImage(from: data, source: file.path)
-        }.value
-    }
-
-    private func setCovers(_ targets: [CoverTarget], shownIds: Set<Int64>) async {
+    private func setCovers(_ targets: [CoverArtSetter.Target], shownIds: Set<Int64>) async {
         defer { isSettingCover = false }
 
-        let firstTrackId = track.trackId
-        var coveredAlbums = Set<Int64>()
-        var firstTrackCover: Data?
-        var anySaved = false
-        var anyUnreadable = false
-        var anyUnsaved = false
+        let covers = await CoverArtSetter.save(targets, libraryManager: libraryManager)
 
-        for target in targets {
-            guard let stored = await Self.loadCoverData(from: target.file) else {
-                anyUnreadable = true
-                continue
-            }
-
-            // One write per album; a track without an album gets its own. An album that spans
-            // several folders keeps the cover of the first one.
-            var writes: [(trackId: Int64, albumId: Int64?)] = []
-            for covered in target.tracks {
-                guard let trackId = covered.trackId else { continue }
-                if let albumId = covered.albumId, !coveredAlbums.insert(albumId).inserted { continue }
-                writes.append((trackId, covered.albumId))
-            }
-
-            for write in writes {
-                do {
-                    try await libraryManager.databaseManager.setTrackCover(
-                        trackId: write.trackId,
-                        albumId: write.albumId,
-                        data: stored
-                    )
-                    anySaved = true
-                } catch {
-                    Logger.error("Failed to set cover for track \(write.trackId): \(error)")
-                    anyUnsaved = true
-                }
-            }
-
-            if let firstTrackId, target.tracks.contains(where: { $0.trackId == firstTrackId }) {
-                firstTrackCover = stored
-            }
-        }
-
-        if anyUnreadable {
-            NotificationManager.shared.addMessage(.error, String(localized: "Couldn't read that image"))
-        }
-        if anyUnsaved {
-            NotificationManager.shared.addMessage(.error, String(localized: "Couldn't save cover art"))
-        }
-        guard anySaved else { return }
-
-        // Only if the panel still shows these tracks.
-        guard Set(fullTracks.compactMap(\.trackId)) == shownIds else { return }
+        // Only if something was saved and the panel still shows these tracks.
+        guard !covers.isEmpty, Set(fullTracks.compactMap(\.trackId)) == shownIds else { return }
         loadFullTrack()
-        if let firstTrackCover {
+        if let trackId = track.trackId, let firstTrackCover = covers[trackId] {
             gradientTask?.cancel()
             gradientTask = ArtworkGradient.resolve(
                 id: track.id,
@@ -626,7 +531,6 @@ struct TrackDetailView: View {
                 animation: .easeOut(duration: AnimationDuration.mediumDuration)
             ) { gradientColors = $0 }
         }
-        NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
     }
 
     // MARK: - Track Info Section

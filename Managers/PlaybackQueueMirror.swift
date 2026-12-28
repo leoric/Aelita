@@ -229,6 +229,27 @@ extension PlaybackManager {
         }
     }
 
+    /// Shows a newly added cover on the playing track and on queued tracks that share it.
+    func installCover(_ data: Data, trackId: Int64, albumId: Int64?) {
+        func needsCover(_ track: Track) -> Bool {
+            track.artworkData == nil
+                && (track.trackId == trackId || (albumId != nil && track.albumId == albumId))
+        }
+
+        for entry in mirror where needsCover(entry.track) {
+            var track = entry.track
+            track.setArtworkData(data)
+            installHydratedTrack(track, for: entry.entryId)
+        }
+
+        // The playing track is not always part of the mirror.
+        if var current = currentTrack, needsCover(current) {
+            current.setArtworkData(data)
+            currentTrack = current
+            publishNowPlayingMetadata(for: current)
+        }
+    }
+
     private func installHydratedTrack(_ track: Track, for entryId: AudioEntryId) {
         guard let position = queuePosition(ofEntry: entryId),
               mirror[position].track.trackId == track.trackId else { return }

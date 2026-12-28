@@ -210,6 +210,10 @@ struct MiniPlayerView: View {
         .onChange(of: playbackManager.hasPlayableContent) { _, hasPlayableContent in
             if !hasPlayableContent { miniWindow?.close() }
         }
+        .onChange(of: playbackManager.currentTrack?.artworkFingerprint) {
+            refreshArtwork()
+            updateGradientColors()
+        }
         .onChange(of: playbackManager.nowPlayingSource?.id) {
             refreshArtwork()
             updateGradientColors()

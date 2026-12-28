@@ -151,6 +151,9 @@ struct PlayerView: View {
         .onChange(of: playbackManager.currentTrack?.id) {
             updateGradientColors()
         }
+        .onChange(of: playbackManager.currentTrack?.artworkFingerprint) {
+            updateGradientColors()
+        }
         .onChange(of: playbackManager.currentStation?.artworkCacheID) {
             updateGradientColors()
         }

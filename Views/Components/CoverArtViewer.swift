@@ -1,6 +1,7 @@
 import AppKit
+import UniformTypeIdentifiers
 
-/// The picture shown when a cover in Track Info is clicked. The library keeps covers
+/// The picture shown when a cover in Track Info or immersive mode is clicked. The library keeps covers
 /// downscaled, so the original is read back from the track's file or its folder.
 enum FullSizeCoverLoader {
     /// The largest original of the `shown` cover, or the shown cover itself when no
@@ -70,6 +71,121 @@ enum FullSizeCoverLoader {
             return true
         }
         return drawn ? pixels : nil
+    }
+}
+
+/// Adds cover art to tracks that have none, from the cover file in their folder.
+@MainActor
+enum CoverArtSetter {
+    /// The cover file chosen for one folder, with the tracks it is for.
+    struct Target {
+        let file: URL
+        let tracks: [FullTrack]
+    }
+
+    /// The tracks are grouped by folder: tracks that share a folder get one cover, read once,
+    /// and each further folder is handled on its own. A folder uses the one cover file it
+    /// holds, or asks when it holds none or several.
+    static func chooseTargets(for tracks: [FullTrack]) -> [Target] {
+        var folders: [URL] = []
+        var tracksByFolder: [URL: [FullTrack]] = [:]
+        for track in tracks where track.url.isFileURL && track.trackId != nil {
+            let folder = track.url.deletingLastPathComponent()
+            if tracksByFolder[folder] == nil { folders.append(folder) }
+            tracksByFolder[folder, default: []].append(track)
+        }
+
+        var targets: [Target] = []
+        for folder in folders {
+            guard let group = tracksByFolder[folder], let file = coverFile(in: folder) else { continue }
+            targets.append(Target(file: file, tracks: group))
+        }
+        return targets
+    }
+
+    /// Saves the chosen covers, shows them in the player and reports failures. Returns the
+    /// saved cover of each track in a folder that was read, or nothing if nothing was saved.
+    static func save(_ targets: [Target], libraryManager: LibraryManager) async -> [Int64: Data] {
+        var coveredAlbums = Set<Int64>()
+        var covers: [Int64: Data] = [:]
+        var anySaved = false
+        var anyUnreadable = false
+        var anyUnsaved = false
+
+        for target in targets {
+            guard let stored = await loadCoverData(from: target.file) else {
+                anyUnreadable = true
+                continue
+            }
+
+            // One write per album; a track without an album gets its own. An album that spans
+            // several folders keeps the cover of the first one.
+            var writes: [(trackId: Int64, albumId: Int64?)] = []
+            for covered in target.tracks {
+                guard let trackId = covered.trackId else { continue }
+                covers[trackId] = stored
+                if let albumId = covered.albumId, !coveredAlbums.insert(albumId).inserted { continue }
+                writes.append((trackId, covered.albumId))
+            }
+
+            for write in writes {
+                do {
+                    try await libraryManager.databaseManager.setTrackCover(
+                        trackId: write.trackId,
+                        albumId: write.albumId,
+                        data: stored
+                    )
+                    anySaved = true
+                    AppCoordinator.shared?.playbackManager.installCover(
+                        stored,
+                        trackId: write.trackId,
+                        albumId: write.albumId
+                    )
+                } catch {
+                    Logger.error("Failed to set cover for track \(write.trackId): \(error)")
+                    anyUnsaved = true
+                }
+            }
+        }
+
+        if anyUnreadable {
+            NotificationManager.shared.addMessage(.error, String(localized: "Couldn't read that image"))
+        }
+        if anyUnsaved {
+            NotificationManager.shared.addMessage(.error, String(localized: "Couldn't save cover art"))
+        }
+        guard anySaved else { return [:] }
+
+        NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
+        return covers
+    }
+
+    /// The folder's one cover file, or the file picked when there is none or several;
+    /// nil when the picker is cancelled, which skips just that folder.
+    private static func coverFile(in folder: URL) -> URL? {
+        let candidates = AlbumArtFormat.coverFiles(in: folder)
+        if candidates.count == 1 { return candidates[0] }
+
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        panel.directoryURL = folder
+        panel.message = folder.lastPathComponent
+        panel.prompt = String(localized: "Choose")
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+
+    /// The file's bytes, recompressed the way scanned folder covers are; nil if unreadable.
+    private static func loadCoverData(from file: URL) async -> Data? {
+        guard let data = await ArtworkImageLoader.readFile(
+            from: file,
+            maxBytes: Int64(AlbumArtFormat.maxArtworkSize)
+        ) else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            ImageUtils.compressImage(from: data, source: file.path)
+        }.value
     }
 }
 
