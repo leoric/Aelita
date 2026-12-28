@@ -11,7 +11,8 @@ enum HelperUtils {
     /// - Parameter seconds: Duration in seconds.
     /// - Returns: A finite, non-negative duration in seconds.
     static func sanitizedDuration(_ seconds: Double) -> Double {
-        seconds.isFinite && seconds >= 0 ? seconds : 0
+        // The upper bound keeps later `Int` conversions (also of milliseconds) from trapping.
+        seconds.isFinite && seconds >= 0 ? min(seconds, 1e12) : 0
     }
 
     /// Sanitizes a duration and converts it to whole seconds.

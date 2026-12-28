@@ -276,6 +276,9 @@ enum SmartPlaylistRelativeDate {
 /// Conversions between the H:MM:SS text shown in the duration editor and the raw
 /// seconds the backend compares against `tracks.duration`.
 enum SmartPlaylistDuration {
+    /// Far longer than any track, and small enough that the arithmetic below can't overflow.
+    private static let maxSeconds = 1_000_000_000
+
     /// Parse "H:MM:SS", "M:SS", or "SS" into total seconds. Returns nil for malformed input.
     static func seconds(from text: String) -> Double? {
         let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
@@ -283,15 +286,17 @@ enum SmartPlaylistDuration {
 
         var total = 0
         for part in parts {
-            guard let value = Int(part), value >= 0 else { return nil }
+            guard let value = Int(part), (0...maxSeconds).contains(value) else { return nil }
             total = total * 60 + value
+            guard total <= maxSeconds else { return nil }
         }
         return Double(total)
     }
 
     /// Format total seconds as "H:MM:SS".
     static func text(fromSeconds seconds: Double) -> String {
-        let total = max(0, Int(seconds))
+        // Imported rules can hold any number; `Int(_:)` traps on one that doesn't fit.
+        let total = Int(min(HelperUtils.sanitizedDuration(seconds), Double(maxSeconds)))
         return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
     }
 }

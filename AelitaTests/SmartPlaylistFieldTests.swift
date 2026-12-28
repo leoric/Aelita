@@ -167,7 +167,7 @@ struct SmartPlaylistFieldTests {
         #expect(SmartPlaylistDuration.seconds(from: "1:30") == 90)
         #expect(SmartPlaylistDuration.seconds(from: "1:01:01") == 3661)
         #expect(SmartPlaylistDuration.seconds(from: "0") == 0)
-        for bad in ["", "abc", "1:2:3:4", "-5", "1:-5", "1.5", ":30", "1::30"] {
+        for bad in ["", "abc", "1:2:3:4", "-5", "1:-5", "1.5", ":30", "1::30", "9223372036854775807", "99999999999999999:00"] {
             #expect(SmartPlaylistDuration.seconds(from: bad) == nil, "\(bad)")
         }
     }
@@ -180,6 +180,7 @@ struct SmartPlaylistFieldTests {
         #expect(SmartPlaylistDuration.text(fromSeconds: 36000) == "10:00:00")
         #expect(SmartPlaylistDuration.text(fromSeconds: -10) == "0:00:00")
         #expect(SmartPlaylistDuration.text(fromSeconds: 90.9) == "0:01:30")
+        #expect(SmartPlaylistDuration.text(fromSeconds: 1e300) == "277777:46:40")
     }
 
     @Test("formatting and parsing round-trip")

@@ -185,7 +185,7 @@ enum VorbisComments {
     static func stats(from comments: [ID3v2Frame]) -> TrackStats {
         TrackStats(
             rating: TrackStats.stars(from: value(of: "RATING", in: comments)),
-            playCount: value(of: "PLAYCOUNT", in: comments).flatMap { Int($0) },
+            playCount: TrackStats.playCount(from: value(of: "PLAYCOUNT", in: comments)),
             lastPlayed: value(of: "LASTPLAYED", in: comments).flatMap(TrackStats.date),
             isFavorite: value(of: "FAVORITE", in: comments).map { $0 == "1" }
         )

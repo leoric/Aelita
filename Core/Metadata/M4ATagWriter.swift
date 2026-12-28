@@ -131,7 +131,7 @@ enum M4ATagWriter {
 
         return TrackStats(
             rating: TrackStats.stars(from: text("rate") ?? text("----:RATING")),
-            playCount: text("----:PLAYCOUNT").flatMap { Int($0) },
+            playCount: TrackStats.playCount(from: text("----:PLAYCOUNT")),
             lastPlayed: text("----:LASTPLAYED").flatMap(TrackStats.date),
             isFavorite: text("----:FAVORITE").map { $0 == "1" }
         )

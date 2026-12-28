@@ -23,6 +23,11 @@ struct TrackStats {
         return formatter.date(from: string)
     }
 
+    /// A play count from a file tag, bounded so that adding plays to it can't overflow.
+    static func playCount(from string: String?) -> Int? {
+        string.flatMap { Int($0) }.map { min(max($0, 0), Int(Int32.max)) }
+    }
+
     /// Maps a RATING / `rate` value, either 1-5 or up to 100, onto 1-5 stars.
     static func stars(from string: String?) -> Int? {
         guard let string, let value = Int(string), value > 0, value <= 100 else { return nil }

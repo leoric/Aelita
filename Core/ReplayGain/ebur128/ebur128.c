@@ -628,7 +628,10 @@ static void ebur128_check_true_peak(ebur128_state* st, size_t frames) {
 #define TURN_OFF_FTZ _mm_setcsr(mxcsr);
 #define FLUSH_MANUALLY
 #else
+/* ARM has no SSE, so manual flushing is expected there. */
+#if !defined(__aarch64__) && !defined(_M_ARM64)
 #warning "manual FTZ is being used, please enable SSE2 (-msse2 -mfpmath=sse)"
+#endif
 #define TURN_ON_FTZ
 #define TURN_OFF_FTZ
 #define FLUSH_MANUALLY                                                         \
