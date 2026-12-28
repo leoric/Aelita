@@ -86,6 +86,17 @@ class ArtistBioManager {
 
         fetchTask = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
+
+            // Local files first: they work offline and leave less to download.
+            let folderImages = databaseManager.applyArtistFolderImages()
+            if !folderImages.isEmpty {
+                await MainActor.run {
+                    for change in folderImages {
+                        libraryManager.updateArtistEntityArtwork(name: change.name, artworkData: change.artworkData)
+                    }
+                }
+            }
+
             guard self.isArtistInfoFetchEnabled else {
                 Logger.info("Artist info fetching is disabled")
                 return

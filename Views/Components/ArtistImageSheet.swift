@@ -137,7 +137,8 @@ struct ArtistImageSheet: View {
             selectedIndex = index
             artworkData = result.imageData
             artworkURL = result.imageUrl
-            artworkSource = result.source.components(separatedBy: " – ").first ?? result.source
+            // Not the provider's name: that marks an automatic download, which may be replaced.
+            artworkSource = "picked"
             isDeletingImage = false
         }
     }
