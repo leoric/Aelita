@@ -207,7 +207,7 @@ extension DatabaseManager {
     /// would look like a disconnected drive and never be updated again.
     /// Call while the old folders still exist, so that symlinks in their paths resolve.
     func relocateArtistFolderImages(_ paths: [String: String]) async throws {
-        func key(_ path: String) -> String {
+        @Sendable func key(_ path: String) -> String {
             let url = URL(fileURLWithPath: path)
             return url.deletingLastPathComponent().resolvingSymlinksInPath()
                 .appendingPathComponent(url.lastPathComponent).path
