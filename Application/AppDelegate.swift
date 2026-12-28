@@ -11,6 +11,7 @@ import Sparkle
 class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     internal var updaterController: SPUStandardUpdaterController?
     private var letterKeyMonitor: Any?
+    private let swipeNavigation = SwipeNavigation()
     private var didFinishLaunching = false
     /// Files opened before launch finished, which is how Finder starts the app.
     private var pendingFiles: [URL] = []
@@ -192,6 +193,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installLetterKeyMonitor()
+        swipeNavigation.install()
 
         // Initialize logging system explicitly
         // This ensures the singleton is created and log rotation happens
