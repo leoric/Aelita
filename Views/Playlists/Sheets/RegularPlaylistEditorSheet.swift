@@ -9,7 +9,7 @@ private enum EditorTab: TabbedItem {
     var title: String {
         switch self {
         case .playlist: return String(localized: "Playlist")
-        case .add: return String(localized: "Add Songs")
+        case .add: return String(localized: "Add Tracks")
         }
     }
 
@@ -167,7 +167,7 @@ struct RegularPlaylistEditorSheet: View {
         VStack(spacing: 0) {
             if !playlistTracks.isEmpty {
                 HStack(spacing: 8) {
-                    searchBox(text: $playlistFilter, placeholder: "Filter songs...", onChange: filterPlaylist)
+                    searchBox(text: $playlistFilter, placeholder: "Filter tracks…", onChange: filterPlaylist)
 
                     Button("Remove", role: .destructive) {
                         removeDisplayed()
@@ -233,7 +233,7 @@ struct RegularPlaylistEditorSheet: View {
             Image(systemName: Icons.magnifyingGlass)
                 .font(.system(size: 32))
                 .foregroundColor(.gray)
-            Text("No songs match your filter")
+            Text("No tracks match your filter")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }
@@ -246,9 +246,9 @@ struct RegularPlaylistEditorSheet: View {
             Image(systemName: Icons.musicNoteList)
                 .font(.system(size: 36))
                 .foregroundColor(.gray)
-            Text("No songs yet")
+            Text("No tracks yet")
                 .font(.subheadline)
-            Button("Add Songs") {
+            Button("Add Tracks") {
                 selectedTab = .add
             }
             .buttonStyle(.link)
@@ -299,7 +299,7 @@ struct RegularPlaylistEditorSheet: View {
     }
 
     private var searchField: some View {
-        searchBox(text: $searchText, placeholder: "Search your library...", onChange: performSearch)
+        searchBox(text: $searchText, placeholder: "Search your library…", onChange: performSearch)
     }
 
     private func searchBox(text: Binding<String>, placeholder: LocalizedStringKey, onChange: @escaping () -> Void) -> some View {
@@ -313,7 +313,7 @@ struct RegularPlaylistEditorSheet: View {
             Image(systemName: Icons.magnifyingGlass)
                 .font(.system(size: 32))
                 .foregroundColor(.gray)
-            Text("Search your library to add songs")
+            Text("Search your library to add tracks")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }
@@ -324,7 +324,7 @@ struct RegularPlaylistEditorSheet: View {
     private var loadingView: some View {
         VStack(spacing: 12) {
             ProgressView()
-            Text("Searching...")
+            Text("Searching…")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }
@@ -342,7 +342,7 @@ struct RegularPlaylistEditorSheet: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             } else {
-                Text("No songs found")
+                Text("No tracks found")
                     .font(.subheadline)
             }
         }
@@ -367,7 +367,7 @@ extension RegularPlaylistEditorSheet {
     }
 
     private var removeHelp: String {
-        isFiltering ? String(localized: "Remove matching songs") : String(localized: "Remove all songs")
+        isFiltering ? String(localized: "Remove matching tracks") : String(localized: "Remove all tracks")
     }
 
     /// Tracks staged that weren't in the original playlist.

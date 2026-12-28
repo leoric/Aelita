@@ -10,7 +10,7 @@ struct SearchInputField: NSViewRepresentable {
     
     init(
         text: Binding<String>,
-        placeholder: String = "Search...",
+        placeholder: String = "Search…",
         fontSize: CGFloat = 12,
         shouldFocus: Bool = false,
         onSubmit: (() -> Void)? = nil
@@ -169,7 +169,7 @@ extension View {
     VStack(spacing: 20) {
         SearchInputField(
             text: $searchText,
-            placeholder: "Search library...",
+            placeholder: "Search library…",
             fontSize: 12
         )
         .frame(width: 280)

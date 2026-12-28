@@ -318,7 +318,7 @@ struct LibraryTabView: View {
             Spacer()
 
             Button(action: { showConsolidateSheet = true }, label: {
-                Label("Move...", systemImage: "folder.badge.gearshape")
+                Label("Move…", systemImage: "folder.badge.gearshape")
             })
             .disabled(isLibraryUpdateInProgress)
         }
@@ -337,7 +337,7 @@ struct LibraryTabView: View {
             Spacer()
 
             Button(action: reviewDuplicateAlbums) {
-                Label("Review...", systemImage: Icons.magnifyingGlass)
+                Label("Review…", systemImage: Icons.magnifyingGlass)
             }
             .disabled(isLibraryUpdateInProgress)
         }
@@ -358,7 +358,7 @@ struct LibraryTabView: View {
             Spacer()
 
             Button(action: { isConfirmingStatsWrite = true }, label: {
-                Label("Write...", systemImage: "square.and.arrow.down")
+                Label("Write…", systemImage: "square.and.arrow.down")
             })
             .disabled(isLibraryUpdateInProgress || libraryManager.isWritingStatistics)
         }
@@ -386,7 +386,7 @@ struct LibraryTabView: View {
             Spacer()
 
             Button(action: { showReplayGainSheet = true }, label: {
-                Label("Generate...", systemImage: "waveform")
+                Label("Generate…", systemImage: "waveform")
             })
             .disabled(isLibraryUpdateInProgress || libraryManager.isWritingStatistics)
         }
@@ -443,7 +443,7 @@ struct LibraryTabView: View {
             progressOverlay(
                 title: String(localized: "Refreshing Library"),
                 message: libraryManager.scanStatusMessage.isEmpty
-                    ? String(localized: "Refreshing Library...")
+                    ? String(localized: "Refreshing Library…")
                     : libraryManager.scanStatusMessage
             )
             .animation(.easeInOut(duration: 0.3), value: stableScanningState)
@@ -451,21 +451,21 @@ struct LibraryTabView: View {
             progressOverlay(
                 title: String(localized: "Consolidating Library"),
                 message: libraryManager.consolidationStatus.isEmpty
-                    ? String(localized: "Preparing files...")
+                    ? String(localized: "Preparing files…")
                     : libraryManager.consolidationStatus
             )
         } else if libraryManager.isWritingStatistics {
             progressOverlay(
                 title: String(localized: "Writing Statistics"),
                 message: libraryManager.statisticsWriteStatus.isEmpty
-                    ? String(localized: "Preparing files...")
+                    ? String(localized: "Preparing files…")
                     : libraryManager.statisticsWriteStatus
             )
         } else if libraryManager.isGeneratingReplayGain {
             progressOverlay(
                 title: String(localized: "Generating ReplayGain"),
                 message: libraryManager.replayGainStatus.isEmpty
-                    ? String(localized: "Preparing files...")
+                    ? String(localized: "Preparing files…")
                     : libraryManager.replayGainStatus,
                 onCancel: { libraryManager.cancelReplayGain() }
             )
@@ -707,7 +707,7 @@ struct LibraryFoldersSheet: View {
                     ProgressView()
                         .controlSize(.small)
                     Text(libraryManager.scanStatusMessage.isEmpty
-                        ? String(localized: "Refreshing Library...")
+                        ? String(localized: "Refreshing Library…")
                         : libraryManager.scanStatusMessage)
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
@@ -745,8 +745,8 @@ struct LibraryFoldersSheet: View {
                 Task {
                     await MainActor.run {
                         let message = folders.count == 1
-                            ? String(localized: "Removing folder '\(folders[0].name)'...")
-                            : String(localized: "Removing \(folders.count) folders...")
+                            ? String(localized: "Removing folder '\(folders[0].name)'…")
+                            : String(localized: "Removing \(folders.count) folders…")
                         NotificationManager.shared.startActivity(message)
                     }
 

@@ -62,7 +62,7 @@ extension LibraryManager {
     func cancelReplayGain() {
         guard let replayGainTask else { return }
         replayGainTask.cancel()
-        replayGainStatus = String(localized: "Cancelling...")
+        replayGainStatus = String(localized: "Cancelling…")
     }
 
     /// Cancelling the calling task stops the run. A track the player is using is written
@@ -89,7 +89,7 @@ extension LibraryManager {
         guard !isGeneratingReplayGain, !isScanning, !isConsolidating, !isWritingStatistics else { return nil }
         isGeneratingReplayGain = true
         replayGainStatus = ""
-        NotificationManager.shared.startActivity(String(localized: "Generating ReplayGain tags..."))
+        NotificationManager.shared.startActivity(String(localized: "Generating ReplayGain tags…"))
 
         var outcome: LibraryRefreshOutcome?
         defer {

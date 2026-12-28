@@ -81,7 +81,7 @@ struct TrackDetailView: View {
                         ProgressView()
                             .progressViewStyle(.circular)
                             .scaleEffect(0.8)
-                        Text("Loading track details...")
+                        Text("Loading track details…")
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .padding(.top, 8)

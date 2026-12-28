@@ -258,7 +258,7 @@ struct NotificationTray: View {
     
     private var tooltipText: String {
         if manager.isActivityInProgress {
-            return manager.activityMessage.isEmpty ? String(localized: "Refreshing Library...") : manager.activityMessage
+            return manager.activityMessage.isEmpty ? String(localized: "Refreshing Library…") : manager.activityMessage
         } else if hasNotifications {
             return String(localized: "\(manager.messages.count) notifications")
         }
@@ -344,7 +344,7 @@ struct NotificationPopover: View {
             ActivityAnimation(size: .medium)
             
             VStack(spacing: 8) {
-                (manager.activityMessage.isEmpty ? Text("Processing...") : Text(manager.activityMessage))
+                (manager.activityMessage.isEmpty ? Text("Processing…") : Text(manager.activityMessage))
                     .font(.headline)
                     .multilineTextAlignment(.center)
                 
@@ -444,7 +444,7 @@ struct NotificationRow: View {
         // Activity in progress
         NotificationTray()
             .onAppear {
-                NotificationManager.shared.startActivity("Scanning for new music...")
+                NotificationManager.shared.startActivity("Scanning for new music…")
             }
 
         // With notifications

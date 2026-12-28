@@ -237,7 +237,7 @@ struct PlaylistDetailView: View {
                 HStack {
                     Text(isStationCollection
                         ? String(localized: "\(playlist.trackCount) stations")
-                        : String(localized: "\(playlist.trackCount) songs"))
+                        : String(localized: "\(playlist.trackCount) tracks"))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
@@ -596,7 +596,7 @@ private extension PlaylistDetailView {
 // MARK: - Preview
 
 #Preview("Regular Playlist") {
-    let samplePlaylist = Playlist(name: "My Favorite Songs", tracks: [])
+    let samplePlaylist = Playlist(name: "My Favorite Tracks", tracks: [])
 
     return PlaylistDetailView(playlist: samplePlaylist)
         .environmentObject({

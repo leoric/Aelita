@@ -254,7 +254,7 @@ struct NoMusicEmptyStateView: View {
         VStack(spacing: 20) {
             ActivityAnimation(size: .large)
 
-            Text("Downloading popular stations...")
+            Text("Downloading popular stations…")
                 .font(.title2)
                 .fontWeight(.semibold)
 
@@ -274,7 +274,7 @@ struct NoMusicEmptyStateView: View {
                     .font(.title2)
                     .fontWeight(.semibold)
 
-                (libraryManager.scanStatusMessage.isEmpty ? Text("Discovering your music...") : Text(libraryManager.scanStatusMessage))
+                (libraryManager.scanStatusMessage.isEmpty ? Text("Discovering your music…") : Text(libraryManager.scanStatusMessage))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .lineLimit(2)
@@ -317,7 +317,7 @@ struct NoMusicEmptyStateView: View {
         .environmentObject({
             let manager = LibraryManager()
             manager.isScanning = true
-            manager.scanStatusMessage = "Processing My Music Collection..."
+            manager.scanStatusMessage = "Processing My Music Collection…"
             return manager
         }())
         .frame(width: 800, height: 600)

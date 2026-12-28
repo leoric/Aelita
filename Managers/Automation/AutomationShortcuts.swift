@@ -48,7 +48,9 @@ struct AelitaShortcuts: AppShortcutsProvider {
             intent: PlayArtistIntent(),
             phrases: [
                 "Play \(\.$artist) in \(.applicationName)",
+                "Play tracks by \(\.$artist) in \(.applicationName)",
                 "Play songs by \(\.$artist) in \(.applicationName)",
+                "Play tracks from \(\.$artist) in \(.applicationName)",
                 "Play songs from \(\.$artist) in \(.applicationName)",
                 "Play music from \(\.$artist) in \(.applicationName)"
             ],

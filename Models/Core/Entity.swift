@@ -92,7 +92,7 @@ struct ArtistEntity: StoredArtworkEntity {
     var displayName: String { LibraryFilterType.artists.localizedDisplay(name) }
 
     var subtitle: String? {
-        String(localized: "\(trackCount) songs")
+        String(localized: "\(trackCount) tracks")
     }
 
     init(name: String, tracks: [Track]) {
@@ -217,7 +217,7 @@ struct CategoryEntity: Entity {
     var displayName: String { filterType.localizedDisplay(name) }
 
     var subtitle: String? {
-        String(localized: "\(trackCount) songs")
+        String(localized: "\(trackCount) tracks")
     }
 
     /// Always nil; `resolvedArtworkData` draws it off-main so building a grid costs nothing.
@@ -271,7 +271,7 @@ struct PlaylistEntity: Entity {
     private let signature: String
 
     var subtitle: String? {
-        String(localized: "\(trackCount) songs")
+        String(localized: "\(trackCount) tracks")
     }
 
     /// Signature and content identity: a collage renders after the tile is on screen, filling
@@ -303,7 +303,7 @@ struct FolderEntity: Entity {
     var includesSubfolders = false
 
     var subtitle: String? {
-        detail ?? String(localized: "\(trackCount) songs")
+        detail ?? String(localized: "\(trackCount) tracks")
     }
 
     /// Drawn on demand, like `CategoryEntity`.

@@ -139,14 +139,14 @@ enum LibraryFilterType: String, CaseIterable {
 
     var filterPlaceholder: String {
         switch self {
-        case .artists: return String(localized: "Filter Artists...")
-        case .albums: return String(localized: "Filter Albums...")
-        case .singlesAndEPs: return String(localized: "Filter Singles & EPs...")
-        case .albumArtists: return String(localized: "Filter Album Artists...")
-        case .composers: return String(localized: "Filter Composers...")
-        case .genres: return String(localized: "Filter Genres...")
-        case .decades: return String(localized: "Filter Decades...")
-        case .years: return String(localized: "Filter Years...")
+        case .artists: return String(localized: "Filter Artists…")
+        case .albums: return String(localized: "Filter Albums…")
+        case .singlesAndEPs: return String(localized: "Filter Singles & EPs…")
+        case .albumArtists: return String(localized: "Filter Album Artists…")
+        case .composers: return String(localized: "Filter Composers…")
+        case .genres: return String(localized: "Filter Genres…")
+        case .decades: return String(localized: "Filter Decades…")
+        case .years: return String(localized: "Filter Years…")
         }
     }
 

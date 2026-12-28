@@ -40,7 +40,7 @@ extension LibraryManager {
         guard confirmReplacingLibrary() else { return }
 
         isImportingLibrary = true
-        NotificationManager.shared.startActivity(String(localized: "Importing Petrichor library..."))
+        NotificationManager.shared.startActivity(String(localized: "Importing Petrichor library…"))
         Task { @MainActor in
             defer { isImportingLibrary = false }
             do {

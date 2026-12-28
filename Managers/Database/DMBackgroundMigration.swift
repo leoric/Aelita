@@ -139,7 +139,7 @@ extension DatabaseManager {
     ]
 
     private func convertArtworkToHEIC(progress: String?) async {
-        NotificationManager.shared.startActivity(String(localized: "Optimizing Library..."))
+        NotificationManager.shared.startActivity(String(localized: "Optimizing Library…"))
 
         let sizeBefore = getDatabaseSize() ?? 0
         let batchSize = 50
@@ -256,7 +256,7 @@ extension DatabaseManager {
     private static let knownArtistsMigrationIdentifier = "v9_background_rebuild_artist_associations"
 
     private func loadKnownArtistsAndRebuild() async {
-        NotificationManager.shared.startActivity(String(localized: "Updating Artists..."))
+        NotificationManager.shared.startActivity(String(localized: "Updating Artists…"))
 
         do {
             try await rebuildArtistAssociations()
@@ -434,7 +434,7 @@ extension DatabaseManager {
     }
 
     private func backfillAlbumArtists(progress: String?) async {
-        NotificationManager.shared.startActivity(String(localized: "Updating album artists..."))
+        NotificationManager.shared.startActivity(String(localized: "Updating album artists…"))
 
         var resumeOffset = 0
         if let progress = progress,

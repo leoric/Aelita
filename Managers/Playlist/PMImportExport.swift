@@ -530,7 +530,7 @@ extension PlaylistManager {
         panel.begin { [weak self] response in
             guard response == .OK, let fileURL = panel.url, let self else { return }
 
-            NotificationManager.shared.startActivity(String(localized: "Exporting playlist..."))
+            NotificationManager.shared.startActivity(String(localized: "Exporting playlist…"))
             Task {
                 let result: PlaylistExportResult
                 if let rulesCriteria {

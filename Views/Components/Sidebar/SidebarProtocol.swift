@@ -90,7 +90,7 @@ struct HomeSidebarItem: SidebarItem {
         case .discover:
             self.subtitle = nil
         case .tracks:
-            self.subtitle = String(localized: "\(trackCount ?? 0) songs")
+            self.subtitle = String(localized: "\(trackCount ?? 0) tracks")
         case .internetRadio:
             self.subtitle = String(localized: "\(stationCount ?? 0) stations")
         }
@@ -124,7 +124,7 @@ struct HomeSidebarItem: SidebarItem {
             self.title = playlist.map(DefaultPlaylists.displayName) ?? pinnedItem.displayName
             self.subtitle = playlist?.type == .stations
                 ? String(localized: "\(count) stations")
-                : String(localized: "\(count) songs")
+                : String(localized: "\(count) tracks")
         }
 
         self.icon = HomeSidebarItem.deriveIcon(for: pinnedItem, playlist: playlist)
@@ -186,7 +186,7 @@ struct LibrarySidebarItem: SidebarItem {
     init(filterItem: LibraryFilterItem) {
         self.id = filterItem.id
         self.title = filterItem.name
-        self.subtitle = String(localized: "\(filterItem.count) songs")
+        self.subtitle = String(localized: "\(filterItem.count) tracks")
         self.icon = Self.getIcon(for: filterItem.filterType, isAllItem: false)
         self.count = nil
         self.filterType = filterItem.filterType
@@ -198,7 +198,7 @@ struct LibrarySidebarItem: SidebarItem {
     init(allItemFor filterType: LibraryFilterType, count: Int) {
         self.id = UUID(uuidString: "00000000-0000-0000-0000-\(String(format: "%012d", filterType.stableIndex))") ?? UUID()
         self.title = filterType.allItemsTitle
-        self.subtitle = String(localized: "\(count) songs")
+        self.subtitle = String(localized: "\(count) tracks")
         self.icon = Self.getIcon(for: filterType, isAllItem: true)
         self.count = nil
         self.filterType = filterType
@@ -278,13 +278,13 @@ struct PlaylistSidebarItem: SidebarItem {
         } else if playlist.type == .smart {
             let trackCount = playlist.trackCount
             if let limit = playlist.trackLimit {
-                self.subtitle = String(localized: "\(trackCount) / \(limit) songs")
+                self.subtitle = String(localized: "\(trackCount) / \(limit) tracks")
             } else {
-                self.subtitle = String(localized: "\(trackCount) songs")
+                self.subtitle = String(localized: "\(trackCount) tracks")
             }
             self.count = nil
         } else {
-            self.subtitle = String(localized: "\(playlist.trackCount) songs")
+            self.subtitle = String(localized: "\(playlist.trackCount) tracks")
             self.count = nil
         }
     }

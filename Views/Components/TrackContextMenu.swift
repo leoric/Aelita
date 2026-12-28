@@ -208,7 +208,7 @@ enum TrackContextMenu {
         for tracks: [Track],
         playlistManager: PlaylistManager
     ) -> ContextMenuItem {
-        let title = tracks.count == 1 ? String(localized: "Export Track...") : String(localized: "Export Tracks...")
+        let title = tracks.count == 1 ? String(localized: "Export Track…") : String(localized: "Export Tracks…")
         return .button(title: title, icon: "square.and.arrow.up") {
             playlistManager.showExportTracksPanel(for: tracks)
         }
@@ -332,7 +332,7 @@ enum TrackContextMenu {
         var playlistItems: [ContextMenuItem] = []
         
         // Create new playlist item
-        playlistItems.append(.button(title: String(localized: "New Playlist...")) {
+        playlistItems.append(.button(title: String(localized: "New Playlist…")) {
             playlistManager.showCreatePlaylistModal(with: [track])
         })
         
@@ -381,7 +381,7 @@ enum TrackContextMenu {
         let playlists = playlistManager.playlists.filter { $0.type == .regular }
         var playlistItems: [ContextMenuItem] = []
         
-        playlistItems.append(.button(title: String(localized: "New Playlist...")) {
+        playlistItems.append(.button(title: String(localized: "New Playlist…")) {
             playlistManager.showCreatePlaylistModal(with: tracks)
         })
         

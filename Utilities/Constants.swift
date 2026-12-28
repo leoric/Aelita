@@ -316,11 +316,11 @@ extension DefaultPlaylists {
         if playlist.type == .smart && !playlist.isUserEditable {
             switch playlist.name {
             case DefaultPlaylists.favorites:
-                return String(localized: "No Favorite Songs")
+                return String(localized: "No Favorite Tracks")
             case DefaultPlaylists.mostPlayed:
-                return String(localized: "No Frequently Played Songs")
+                return String(localized: "No Frequently Played Tracks")
             case DefaultPlaylists.recentlyPlayed:
-                return String(localized: "No Recently Played Songs")
+                return String(localized: "No Recently Played Tracks")
             default:
                 return String(localized: "Empty Smart Playlist")
             }
@@ -333,12 +333,12 @@ extension DefaultPlaylists {
             switch playlist.name {
             case DefaultPlaylists.favorites:
                 return PlayerRatingDisplay.current == .rating
-                    ? String(localized: "Rate songs 5 stars to see them here")
-                    : String(localized: "Mark songs as favorites to see them here")
+                    ? String(localized: "Rate tracks 5 stars to see them here")
+                    : String(localized: "Mark tracks as favorites to see them here")
             case DefaultPlaylists.mostPlayed:
-                return String(localized: "Songs played 5 or more times will appear here")
+                return String(localized: "Tracks played 5 or more times will appear here")
             case DefaultPlaylists.recentlyPlayed:
-                return String(localized: "Songs played in the last week will appear here")
+                return String(localized: "Tracks played in the last week will appear here")
             default:
                 return String(localized: "This smart playlist will update automatically based on its criteria")
             }

@@ -120,7 +120,7 @@ extension LibraryManager {
             // Show the indicator before counting: enumerating a large folder can take
             // a moment, and refreshLibrary() starts activity before counting too.
             await MainActor.run {
-                NotificationManager.shared.startActivity(String(localized: "Refreshing \(scanFolder.name)..."))
+                NotificationManager.shared.startActivity(String(localized: "Refreshing \(scanFolder.name)…"))
             }
 
             // Pre-count files so the progress bar can advance (needs a
@@ -140,7 +140,7 @@ extension LibraryManager {
                 NotificationManager.shared.updateActivityProgress(
                     current: 0,
                     total: totalFiles,
-                    detail: totalFiles > 0 ? String(localized: "0 of \(totalFiles) files") : String(localized: "Preparing files...")
+                    detail: totalFiles > 0 ? String(localized: "0 of \(totalFiles) files") : String(localized: "Preparing files…")
                 )
             }
 

@@ -204,7 +204,7 @@ struct CurrentTrackIntent: AppIntent {
 
 struct PlayArtistIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Artist"
-    static var description = IntentDescription("Plays songs by an artist in Aelita.")
+    static var description = IntentDescription("Plays tracks by an artist in Aelita.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Artist")
@@ -234,7 +234,7 @@ struct PlayAlbumIntent: AppIntent {
 
 struct PlayAlbumArtistIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Album Artist"
-    static var description = IntentDescription("Plays songs by an album artist in Aelita.")
+    static var description = IntentDescription("Plays tracks by an album artist in Aelita.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Album Artist")
@@ -249,7 +249,7 @@ struct PlayAlbumArtistIntent: AppIntent {
 
 struct PlayComposerIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Composer"
-    static var description = IntentDescription("Plays songs by a composer in Aelita.")
+    static var description = IntentDescription("Plays tracks by a composer in Aelita.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Composer")
@@ -264,7 +264,7 @@ struct PlayComposerIntent: AppIntent {
 
 struct PlayGenreIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Genre"
-    static var description = IntentDescription("Plays songs of a genre in Aelita.")
+    static var description = IntentDescription("Plays tracks of a genre in Aelita.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Genre")
@@ -279,7 +279,7 @@ struct PlayGenreIntent: AppIntent {
 
 struct PlayDecadeIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Decade"
-    static var description = IntentDescription("Plays songs from a decade in Aelita.")
+    static var description = IntentDescription("Plays tracks from a decade in Aelita.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Decade")
@@ -294,7 +294,7 @@ struct PlayDecadeIntent: AppIntent {
 
 struct PlayYearIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Year"
-    static var description = IntentDescription("Plays songs from a year in Aelita.")
+    static var description = IntentDescription("Plays tracks from a year in Aelita.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Year")

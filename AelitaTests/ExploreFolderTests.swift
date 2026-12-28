@@ -54,7 +54,7 @@ final class ExploreFolderKindTests: XCTestCase {
             kind: .dailyJams, folderName: "Daily-Jams-2026-12-20", path: "/m/Daily-Jams-2026-12-20",
             trackCount: 12, newestTrackAdded: Date()
         )
-        XCTAssertTrue(info.detail.hasSuffix("12 songs"))
+        XCTAssertTrue(info.detail.hasSuffix("12 tracks"))
         XCTAssertTrue(info.detail.hasPrefix("2026 12 20"))
     }
 }

@@ -24,7 +24,7 @@ struct PlayHistoryView: View {
             header
             Divider()
 
-            SearchInputField(text: $searchText, placeholder: String(localized: "Search history..."), fontSize: 11)
+            SearchInputField(text: $searchText, placeholder: String(localized: "Search history…"), fontSize: 11)
                 .padding(8)
 
             if days.isEmpty {

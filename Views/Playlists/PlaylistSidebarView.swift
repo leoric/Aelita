@@ -93,11 +93,11 @@ struct PlaylistSidebarView: View {
             .help("Create New Playlist")
 
             Menu {
-                Button("Import Playlists...") {
+                Button("Import Playlists…") {
                     NotificationCenter.default.post(name: .importPlaylists, object: nil)
                 }
                 
-                Button("Export Playlists...") {
+                Button("Export Playlists…") {
                     NotificationCenter.default.post(name: .exportPlaylists, object: nil)
                 }
             } label: {

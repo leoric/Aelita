@@ -318,7 +318,7 @@ extension LibraryManager {
             // including the library-wide cleanup below, is done.
             await MainActor.run {
                 self.databaseManager.beginScanActivity()
-                NotificationManager.shared.startActivity(String(localized: "Refreshing \(foldersToRefresh.count) folders..."))
+                NotificationManager.shared.startActivity(String(localized: "Refreshing \(foldersToRefresh.count) folders…"))
             }
 
             let countStart = Date()
@@ -351,7 +351,7 @@ extension LibraryManager {
                 NotificationManager.shared.updateActivityProgress(
                     current: 0,
                     total: totalFiles,
-                    detail: totalFiles > 0 ? String(localized: "0 of \(totalFiles) files") : String(localized: "Preparing files...")
+                    detail: totalFiles > 0 ? String(localized: "0 of \(totalFiles) files") : String(localized: "Preparing files…")
                 )
             }
 

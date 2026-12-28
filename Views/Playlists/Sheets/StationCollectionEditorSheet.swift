@@ -97,7 +97,7 @@ struct StationCollectionEditorSheet: View {
     }
 
     private var searchBox: some View {
-        EditorSearchField(text: $searchText, placeholder: "Search stations...")
+        EditorSearchField(text: $searchText, placeholder: "Search stations…")
             .padding(.horizontal, 16)
     }
 

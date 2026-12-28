@@ -366,7 +366,7 @@ struct EntityDetailView: View {
     ) -> some View {
         HStack {
             leading()
-            statText(String(localized: "\(tracks.count) songs"))
+            statText(String(localized: "\(tracks.count) tracks"))
             if !tracks.isEmpty {
                 statDot
                 statText(HelperUtils.formattedDurationSummary(totalTrackDuration))

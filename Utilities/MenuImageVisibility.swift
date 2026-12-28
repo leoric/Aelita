@@ -39,7 +39,7 @@ enum MenuImageVisibility {
             String(localized: "Equalizer"),
             String(localized: "Mini Player"),
             String(localized: "Immersive Mode"),
-            String(localized: "Report a Problem...")
+            String(localized: "Report a Problem…")
         ].contains(item.title)
     }
 

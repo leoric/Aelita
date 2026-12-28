@@ -16,7 +16,7 @@ extension SharedState {
             return (library, manager)
         }
 
-        private let mergeTitle = String(localized: "Merge with...")
+        private let mergeTitle = String(localized: "Merge with…")
 
         // MARK: - Requests and menus
 

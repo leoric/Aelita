@@ -203,7 +203,7 @@ extension AelitaApp {
                 updater.checkForUpdates()
             }
         } label: {
-            Text("Check for Updates...")
+            Text("Check for Updates…")
         }
         // Dev builds don't run the updater, so leave the item visible but inert
         .disabled(!AppInfo.isProductionBuild)
@@ -343,7 +343,7 @@ extension AelitaApp {
         Button {
             appCoordinator.libraryManager.requestAutoAlbumMerge()
         } label: {
-            Text("Merge Duplicate Albums...")
+            Text("Merge Duplicate Albums…")
         }
     }
 
@@ -351,7 +351,7 @@ extension AelitaApp {
         Button {
             appCoordinator.libraryManager.importFromPetrichor()
         } label: {
-            Text("Import from Petrichor...")
+            Text("Import from Petrichor…")
         }
     }
 
@@ -728,7 +728,7 @@ extension AelitaApp {
         Button {
             openWindow(id: "report-problem")
         } label: {
-            menuItemLabel(String(localized: "Report a Problem..."), systemImage: "exclamationmark.bubble")
+            menuItemLabel(String(localized: "Report a Problem…"), systemImage: "exclamationmark.bubble")
         }
     }
     

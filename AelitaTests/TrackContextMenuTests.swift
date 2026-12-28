@@ -95,7 +95,7 @@ extension SharedState {
 
             try menu(fx, for: selection)
                 .submenu(String(localized: "Add to Playlist"))
-                .choose(String(localized: "New Playlist..."))
+                .choose(String(localized: "New Playlist…"))
 
             #expect(fx.playlistManager.showingCreatePlaylistModal)
             #expect(fx.playlistManager.tracksToAddToNewPlaylist.count == 2)

@@ -710,7 +710,7 @@ struct ContentView: View {
 
             guard !urls.isEmpty else { return }
 
-            NotificationManager.shared.startActivity(String(localized: "Importing playlists..."))
+            NotificationManager.shared.startActivity(String(localized: "Importing playlists…"))
 
             Task {
                 let importResult = await playlistManager.importPlaylists(from: urls)

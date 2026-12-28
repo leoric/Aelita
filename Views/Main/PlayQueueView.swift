@@ -123,7 +123,7 @@ struct PlayQueueContent: View {
             Text("Queue is Empty")
                 .font(.system(size: 15 * scale, weight: .semibold))
 
-            Text("Play a song to start building your queue")
+            Text("Play a track to start building your queue")
                 .font(.system(size: 12 * scale))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

@@ -123,7 +123,7 @@ extension LibraryManager {
         guard !isWritingStatistics else { return }
         isWritingStatistics = true
         statisticsWriteStatus = ""
-        NotificationManager.shared.startActivity(String(localized: "Writing statistics to files..."))
+        NotificationManager.shared.startActivity(String(localized: "Writing statistics to files…"))
 
         Task {
             var outcome: LibraryRefreshOutcome?

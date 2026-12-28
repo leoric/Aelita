@@ -52,7 +52,7 @@ struct GeneralTabView: View {
                     .help("Starts app on login")
                 Toggle("Keep running in menubar on close", isOn: $closeToMenubar)
                     .help("Keeps the app running in the menubar even after closing")
-                Toggle("Hide duplicate songs", isOn: $hideDuplicateTracks)
+                Toggle("Hide duplicate tracks", isOn: $hideDuplicateTracks)
                     .help("Shows only the highest quality version in the library; explicit playlist entries remain visible")
                     .onChange(of: hideDuplicateTracks) {
                         // Filter is applied at query time; invalidate the load-once caches

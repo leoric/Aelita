@@ -123,7 +123,7 @@ extension DatabaseManager {
     func addFoldersAsync(_ urls: [URL], bookmarkDataMap: [URL: Data]) async throws -> [Folder] {
         await MainActor.run {
             self.isScanning = true
-            self.scanStatusMessage = String(localized: "Adding folders...")
+            self.scanStatusMessage = String(localized: "Adding folders…")
         }
 
         let addedFolders = try await dbQueue.write { db -> [Folder] in
@@ -230,9 +230,9 @@ extension DatabaseManager {
             do {
                 await MainActor.run {
                     self.beginScanActivity()
-                    self.scanStatusMessage = String(localized: "Refreshing \(folder.name)...")
+                    self.scanStatusMessage = String(localized: "Refreshing \(folder.name)…")
                     if manageActivityIndicator {
-                        NotificationManager.shared.startActivity(String(localized: "Refreshing \(folder.name)..."))
+                        NotificationManager.shared.startActivity(String(localized: "Refreshing \(folder.name)…"))
                     }
                 }
 
@@ -546,8 +546,8 @@ extension DatabaseManager {
         if showActivityInTray && totalFolders > 0 {
             await MainActor.run {
                 let message = isInitialScan
-                    ? String(localized: "Scanning your music library...")
-                    : String(localized: "Scanning \(totalFolders) folders...")
+                    ? String(localized: "Scanning your music library…")
+                    : String(localized: "Scanning \(totalFolders) folders…")
                 NotificationManager.shared.startActivity(message)
             }
         }

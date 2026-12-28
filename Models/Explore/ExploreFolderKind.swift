@@ -85,7 +85,7 @@ struct ExploreFolderInfo: Equatable {
 
     /// "2026 Week48 · 30 songs"
     var detail: String {
-        let songs = String(localized: "\(trackCount) songs")
+        let songs = String(localized: "\(trackCount) tracks")
         guard let suffix = ExploreFolderKind.suffix(ofFolderName: folderName, kind: kind) else { return songs }
         return "\(suffix) · \(songs)"
     }

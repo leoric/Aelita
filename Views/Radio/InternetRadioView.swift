@@ -71,7 +71,7 @@ struct InternetRadioView: View {
         VStack(spacing: 16) {
             Spacer()
             ActivityAnimation(size: .large)
-            Text("Fetching popular stations...")
+            Text("Fetching popular stations…")
                 .font(.headline)
                 .foregroundColor(.secondary)
             Spacer()

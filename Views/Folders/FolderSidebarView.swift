@@ -63,7 +63,7 @@ struct FoldersSidebarView: View {
 
     private var loadingView: some View {
         VStack {
-            ProgressView(String(localized: "Loading library folders..."))
+            ProgressView(String(localized: "Loading library folders…"))
                 .font(.caption)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

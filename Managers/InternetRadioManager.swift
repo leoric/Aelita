@@ -240,7 +240,7 @@ class InternetRadioManager: ObservableObject {
         let generation = await MainActor.run { downloadGeneration }
         let ownsActivity = await MainActor.run { !NotificationManager.shared.isActivityInProgress }
         if ownsActivity {
-            NotificationManager.shared.startActivity(String(localized: "Downloading popular stations..."))
+            NotificationManager.shared.startActivity(String(localized: "Downloading popular stations…"))
         }
         defer {
             if ownsActivity { NotificationManager.shared.stopActivity() }

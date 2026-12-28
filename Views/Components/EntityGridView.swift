@@ -234,7 +234,7 @@ private struct EntityGridItem<T: Entity>: View {
                 }
 
                 if entity is AlbumEntity {
-                    Text("\(entity.trackCount) songs")
+                    Text("\(entity.trackCount) tracks")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                         .lineLimit(1)

@@ -15,23 +15,23 @@ enum PlaylistMenuBuilder {
             // A smart playlist exports as its rules (re-imports as a smart playlist) or as the
             // songs it holds right now.
             items.append(.menu(title: String(localized: "Export Playlist"), items: [
-                .button(title: String(localized: "Rules (.toml)...")) {
+                .button(title: String(localized: "Rules (.toml)…")) {
                     playlistManager.showExportPlaylistPanel(for: playlist, as: .rules)
                 },
-                .button(title: String(localized: "Songs (.m3u)...")) {
+                .button(title: String(localized: "Tracks (.m3u)…")) {
                     playlistManager.showExportPlaylistPanel(for: playlist, as: .songs)
                 }
             ]))
         } else if playlist.type != .stations {
             // M3U carries file paths, which station collections have none of.
-            items.append(.button(title: String(localized: "Export Playlist...")) {
+            items.append(.button(title: String(localized: "Export Playlist…")) {
                 playlistManager.showExportPlaylistPanel(for: playlist, as: .songs)
             })
         }
 
         if playlist.type != .stations {
             // Unlike the export above, this copies the audio files themselves.
-            items.append(.button(title: String(localized: "Export Tracks...")) {
+            items.append(.button(title: String(localized: "Export Tracks…")) {
                 playlistManager.showExportPlaylistTracksPanel(for: playlist)
             })
         }
@@ -108,7 +108,7 @@ enum StationMenuBuilder {
         playlistManager: PlaylistManager
     ) -> ContextMenuItem {
         var items: [ContextMenuItem] = [
-            .button(title: String(localized: "New Collection...")) {
+            .button(title: String(localized: "New Collection…")) {
                 playlistManager.showCreateStationCollectionModal(with: stations)
             }
         ]

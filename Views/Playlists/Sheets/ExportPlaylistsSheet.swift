@@ -176,10 +176,10 @@ struct ExportPlaylistsSheet: View {
             if selectedIncludesSmartPlaylist {
                 Picker("Smart playlists", selection: $smartFormat) {
                     Text("Rules (.toml)").tag(SmartPlaylistExportFormat.rules)
-                    Text("Songs (.m3u)").tag(SmartPlaylistExportFormat.songs)
+                    Text("Tracks (.m3u)").tag(SmartPlaylistExportFormat.songs)
                 }
                 .fixedSize()
-                .help("A rules file re-creates the smart playlist when imported. A songs file lists its current tracks.")
+                .help("A rules file re-creates the smart playlist when imported. A tracks file lists its current tracks.")
             }
 
             Spacer()
@@ -248,7 +248,7 @@ struct ExportPlaylistsSheet: View {
             ) else { return }
             
             isPresented = false
-            NotificationManager.shared.startActivity(String(localized: "Exporting playlists..."))
+            NotificationManager.shared.startActivity(String(localized: "Exporting playlists…"))
             
             Task {
                 let result = await playlistManager.exportPlaylists(

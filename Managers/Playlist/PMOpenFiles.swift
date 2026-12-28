@@ -81,7 +81,7 @@ extension PlaylistManager {
         guard let dbManager = libraryManager?.databaseManager else { return [] }
 
         await MainActor.run {
-            NotificationManager.shared.startActivity(String(localized: "Opening files..."))
+            NotificationManager.shared.startActivity(String(localized: "Opening files…"))
         }
         let result = await readTracks(for: urls, in: dbManager)
         await MainActor.run {
@@ -229,7 +229,7 @@ extension PlaylistManager {
         }
 
         let panel = NSOpenPanel()
-        panel.message = String(localized: "Allow access to the folder containing the songs in this playlist.")
+        panel.message = String(localized: "Allow access to the folder containing the tracks in this playlist.")
         panel.prompt = String(localized: "Allow Access")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

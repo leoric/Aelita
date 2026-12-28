@@ -109,7 +109,7 @@ extension LibraryManager {
     }
 
     private func mergeButton(for request: MergeRequest) -> ContextMenuItem {
-        .button(title: String(localized: "Merge with..."), role: nil) {
+        .button(title: String(localized: "Merge with…"), role: nil) {
             self.requestMerge(request)
         }
     }

@@ -3,7 +3,7 @@ import Foundation
 enum HelperUtils {
     /// Pluralized "N song(s)" label.
     static func songCount(_ count: Int) -> String {
-        count == 1 ? String(localized: "1 song") : String(localized: "\(count) songs")
+        count == 1 ? String(localized: "1 track") : String(localized: "\(count) tracks")
     }
 
     /// Sanitizes a duration value for safe display, persistence, and numeric conversion.

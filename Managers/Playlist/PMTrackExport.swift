@@ -124,7 +124,7 @@ extension PlaylistManager {
             preserveFolderStructure: preserveFolderStructure
         )
 
-        NotificationManager.shared.startActivity(String(localized: "Exporting tracks..."))
+        NotificationManager.shared.startActivity(String(localized: "Exporting tracks…"))
         Task {
             let summary = await TrackFileExporter.copy(files, to: destination) { completed, total in
                 NotificationManager.shared.updateActivityProgress(current: completed, total: total)

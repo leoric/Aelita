@@ -97,8 +97,8 @@ extension LibraryManager {
         }
 
         isConsolidating = true
-        consolidationStatus = String(localized: "Preparing files...")
-        NotificationManager.shared.startActivity(String(localized: "Consolidating library..."))
+        consolidationStatus = String(localized: "Preparing files…")
+        NotificationManager.shared.startActivity(String(localized: "Consolidating library…"))
         defer {
             isConsolidating = false
             consolidationStatus = ""
