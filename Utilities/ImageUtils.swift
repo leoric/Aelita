@@ -4,6 +4,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum ImageUtils {
+    /// Creating a context is costly and it is safe to share between threads.
+    private static let colorSamplingContext = CIContext(options: [.workingColorSpace: NSNull()])
+
     /// Compress image data to HEIC format, downscaling to fit within maxDimension while preserving aspect ratio.
     /// Never upscales images smaller than maxDimension.
     /// - Parameters:
@@ -167,7 +170,6 @@ enum ImageUtils {
         let gridSize = 4
         let cellW = extent.width / CGFloat(gridSize)
         let cellH = extent.height / CGFloat(gridSize)
-        let ctx = CIContext(options: [.workingColorSpace: NSNull()])
 
         // Sample each grid cell to build candidate colors
         var candidates: [(h: CGFloat, s: CGFloat, b: CGFloat)] = []
@@ -190,7 +192,7 @@ enum ImageUtils {
                     ]
                 ), let output = filter.outputImage else { continue }
 
-                ctx.render(
+                colorSamplingContext.render(
                     output,
                     toBitmap: &pixel,
                     rowBytes: 4,
