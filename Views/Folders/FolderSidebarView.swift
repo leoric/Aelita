@@ -92,7 +92,10 @@ struct FoldersSidebarView: View {
             isLoadingHierarchy = true
         }
 
-        let trackCounts = libraryManager.getTrackCountsByFolderPath()
+        let database = libraryManager.databaseManager
+        let trackCounts = await Task.detached(priority: .userInitiated) {
+            database.getTrackCountsByFolderPath()
+        }.value
 
         let nodes = await hierarchyBuilder.buildHierarchy(
             for: libraryManager.folders,

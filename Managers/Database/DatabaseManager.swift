@@ -16,13 +16,35 @@ class DatabaseManager: ObservableObject {
     var activeFolderRefreshes = 0
     @Published var scanStatusMessage: String = ""
 
-    let dbQueue: DatabaseQueue
+    /// A `DatabasePool` in the app, a `DatabaseQueue` in tests. Only writes are serialized: a
+    /// `read` sees the last committed state and does not wait for a write in progress.
+    let dbQueue: any DatabaseWriter
     let fileSync: MetadataSyncService
     private let dbPath: String
     private var lastStatusUpdateTime: Date = .distantPast
     private let statusUpdateInterval: TimeInterval = 0.5
 
     // MARK: - Initialization
+
+    /// Opens the library so that reads run concurrently with each other and with the one writer.
+    static func makePool(path: String) throws -> DatabasePool {
+        var config = Configuration()
+        config.busyMode = .timeout(5)
+        // Runs for the writer and for every read-only connection, so each SQL function the
+        // app uses has to be added here. The pool turns on WAL itself.
+        config.prepareDatabase { db in
+            let regexp = DatabaseFunction("regexp", argumentCount: 2, pure: true) { values in
+                guard let pattern = String.fromDatabaseValue(values[0]),
+                      let value = String.fromDatabaseValue(values[1]) else {
+                    return false
+                }
+                return SmartPlaylistRegex.matches(value, pattern: pattern)
+            }
+            db.add(function: regexp)
+            DatabaseManager.registerSearchFunction(in: db)
+        }
+        return try DatabasePool(path: path, configuration: config)
+    }
 
     /// The folder in Application Support that holds the database, created if needed.
     static func appDirectory() throws -> URL {
@@ -61,28 +83,7 @@ class DatabaseManager: ObservableObject {
             Logger.error("Failed to apply the Petrichor import: \(error)")
         }
 
-        // Configure database before creating the queue
-        var config = Configuration()
-        config.prepareDatabase { db in
-            let regexp = DatabaseFunction("regexp", argumentCount: 2, pure: true) { values in
-                guard let pattern = String.fromDatabaseValue(values[0]),
-                      let value = String.fromDatabaseValue(values[1]) else {
-                    return false
-                }
-                return SmartPlaylistRegex.matches(value, pattern: pattern)
-            }
-            db.add(function: regexp)
-
-            // Set journal mode to WAL
-            try db.execute(sql: "PRAGMA journal_mode = WAL")
-            // Enable synchronous mode for better durability
-            try db.execute(sql: "PRAGMA synchronous = NORMAL")
-            // Set a reasonable busy timeout
-            try db.execute(sql: "PRAGMA busy_timeout = 5000")
-        }
-
-        // Initialize database queue with configuration
-        dbQueue = try DatabaseQueue(path: dbPath, configuration: config)
+        dbQueue = try Self.makePool(path: dbPath)
         fileSync = MetadataSyncService(dbQueue: dbQueue)
 
         // Use migration system for both new and existing databases
@@ -90,9 +91,9 @@ class DatabaseManager: ObservableObject {
         prunePlayHistory()
     }
 
-    /// Wraps an existing queue (for example an in-memory one) and brings its schema up to date.
+    /// Wraps an existing connection (for example an in-memory queue) and brings its schema up to date.
     /// Used by tests so they never touch the user's real library database.
-    init(dbQueue: DatabaseQueue) throws {
+    init(dbQueue: any DatabaseWriter) throws {
         self.dbQueue = dbQueue
         self.fileSync = MetadataSyncService(dbQueue: dbQueue)
         self.dbPath = dbQueue.path
@@ -103,7 +104,8 @@ class DatabaseManager: ObservableObject {
 
     func checkpoint() {
         do {
-            try dbQueue.writeWithoutTransaction { db in
+            // A barrier waits for running reads, which would otherwise block the truncation.
+            try dbQueue.barrierWriteWithoutTransaction { db in
                 try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
             }
             Logger.info("WAL checkpoint completed")

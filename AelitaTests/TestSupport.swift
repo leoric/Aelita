@@ -88,7 +88,7 @@ struct TestLibrary {
     let manager: DatabaseManager
     let folderId: Int64
 
-    var queue: DatabaseQueue { manager.dbQueue }
+    var queue: any DatabaseWriter { manager.dbQueue }
 
     init() throws {
         let manager = try DatabaseManager(dbQueue: DatabaseQueue())

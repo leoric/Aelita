@@ -511,7 +511,9 @@ struct PlaylistDetailView: View {
             }
         } else if playlist.type == .regular && playlist.tracks.isEmpty {
             // Load regular playlist tracks
-            playlistManager.loadPlaylistTracks(for: playlist.id)
+            Task {
+                await playlistManager.loadPlaylistTracksInBackground(for: playlist.id)
+            }
         }
     }
 

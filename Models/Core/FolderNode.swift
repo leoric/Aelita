@@ -27,23 +27,20 @@ class FolderNode: Identifiable, ObservableObject {
     }
 
     // Helper to get all tracks in this folder (immediate only)
-    func getImmediateTracks(using libraryManager: LibraryManager) -> [Track] {
-        let allTracks: [Track]
-        
-        if let dbFolder = databaseFolder {
-            allTracks = libraryManager.getTracksInFolder(dbFolder)
-        } else {
-            guard let parentFolder = libraryManager.folders.first(where: {
-                self.url.path.starts(with: $0.url.path)
-            }) else {
-                return []
+    @MainActor
+    func getImmediateTracks(using libraryManager: LibraryManager) async -> [Track] {
+        guard let folder = databaseFolder ?? libraryManager.folders.first(where: {
+            self.url.path.starts(with: $0.url.path)
+        }) else {
+            return []
+        }
+        let path = url.path
+
+        return await Task.detached(priority: .userInitiated) {
+            libraryManager.getTracksInFolder(folder).filter { track in
+                track.url.deletingLastPathComponent().path == path
             }
-            allTracks = libraryManager.getTracksInFolder(parentFolder)
-        }
-        
-        return allTracks.filter { track in
-            track.url.deletingLastPathComponent().path == self.url.path
-        }
+        }.value
     }
 }
 

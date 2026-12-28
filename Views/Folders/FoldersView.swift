@@ -6,6 +6,7 @@ struct FoldersView: View {
     @EnvironmentObject var playlistManager: PlaylistManager
     @Binding var selectedFolderNode: FolderNode?
     @State private var folderTracks: [Track] = []
+    @State private var folderLoadTask: Task<Void, Never>?
     @State private var trackTableSortOrder = [KeyPathComparator(\Track.title)]
 
     @AppStorage("trackTableRowSize")
@@ -141,6 +142,7 @@ struct FoldersView: View {
 
     private func handleFolderNodeSelection(_ node: FolderNode?) {
         guard let node = node else {
+            folderLoadTask?.cancel()
             folderTracks = []
             return
         }
@@ -151,7 +153,12 @@ struct FoldersView: View {
     private func loadTracksForFolderNode(_ node: FolderNode) {
         // Assign directly (not via an isLoading swap) so the track table stays mounted across
         // folder switches and the active sort order is retained, matching the other track views.
-        folderTracks = node.getImmediateTracks(using: libraryManager)
+        folderLoadTask?.cancel()
+        folderLoadTask = Task {
+            let tracks = await node.getImmediateTracks(using: libraryManager)
+            guard !Task.isCancelled else { return }
+            folderTracks = tracks
+        }
     }
 }
 

@@ -11,7 +11,7 @@ enum LyricsLoader {
     /// - Returns: Tuple containing parsed lyrics lines and source type
     static func loadLyrics(
         for track: Track,
-        using dbQueue: DatabaseQueue,
+        using dbQueue: any DatabaseWriter,
         databaseManager: DatabaseManager? = nil,
         preferred: LyricsSource? = nil
     ) async throws -> (lyrics: [LyricLine], source: LyricsSource, fullTrack: FullTrack?) {

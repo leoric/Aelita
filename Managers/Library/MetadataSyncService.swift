@@ -17,11 +17,11 @@ actor MetadataSyncService {
     static let writeKey = "writeStatsToFiles"
     static let policyKey = "statsConflictPolicy"
 
-    private let dbQueue: DatabaseQueue
+    private let dbQueue: any DatabaseWriter
 
     private let defaults: UserDefaults
 
-    init(dbQueue: DatabaseQueue, defaults: UserDefaults = .standard) {
+    init(dbQueue: any DatabaseWriter, defaults: UserDefaults = .standard) {
         self.dbQueue = dbQueue
         self.defaults = defaults
     }

@@ -424,12 +424,17 @@ extension RegularPlaylistEditorSheet {
         guard let playlistID = editingPlaylistID, !didLoad else { return }
         didLoad = true
         // Load off the main thread so opening the editor on a large playlist doesn't stall.
+        let database = libraryManager.databaseManager
         Task {
-            let tracks = libraryManager.databaseManager.loadTracksForPlaylist(playlistID)
-            await MainActor.run {
-                playlistTracks = tracks
-                originalTrackIDs = Set(tracks.compactMap { $0.trackId })
+            let tracks = await Task.detached(priority: .userInitiated) {
+                database.loadTracksForPlaylist(playlistID)
+            }.value
+            let loadedIDs = Set(tracks.compactMap { $0.trackId })
+            // Keep songs added while the playlist was still loading.
+            playlistTracks = tracks + playlistTracks.filter { track in
+                track.trackId.map { !loadedIDs.contains($0) } ?? false
             }
+            originalTrackIDs = loadedIDs
         }
     }
 
@@ -491,7 +496,10 @@ extension RegularPlaylistEditorSheet {
 
             // Same search path as the add search and library search; intersect with the staged
             // tracks at display time.
-            let results = LibrarySearch.searchTracks([], with: query)
+            let database = libraryManager.databaseManager
+            let results = await Task.detached(priority: .userInitiated) {
+                database.searchTracks(query)
+            }.value
             let ids = Set(results.compactMap { $0.trackId })
 
             await MainActor.run {
@@ -538,12 +546,19 @@ extension RegularPlaylistEditorSheet {
             // Create: the staged list is the playlist's initial contents.
             let trackIdsToAdd = stagedTracks.compactMap { $0.trackId }
             Task<Void, Never> {
-                let tracks = libraryManager.databaseManager.getTracksWithArtwork(byIds: trackIdsToAdd)
+                let tracks = await tracksWithArtwork(byIds: trackIdsToAdd)
                 await MainActor.run {
                     _ = playlistManager.createRegularPlaylist(name: trimmedName, tracks: tracks)
                 }
             }
         }
+    }
+
+    private func tracksWithArtwork(byIds ids: [Int64]) async -> [Track] {
+        let database = libraryManager.databaseManager
+        return await Task.detached(priority: .userInitiated) {
+            database.getTracksWithArtwork(byIds: ids)
+        }.value
     }
 
     private func applyEdits(
@@ -561,12 +576,12 @@ extension RegularPlaylistEditorSheet {
         }
 
         if !trackIdsToAdd.isEmpty {
-            let tracksToAdd = libraryManager.databaseManager.getTracksWithArtwork(byIds: trackIdsToAdd)
+            let tracksToAdd = await tracksWithArtwork(byIds: trackIdsToAdd)
             await playlistManager.addTracksToPlaylist(tracks: tracksToAdd, playlistID: playlistID)
         }
 
         if !trackIdsToRemove.isEmpty {
-            let tracksToRemove = libraryManager.databaseManager.getTracksWithArtwork(byIds: trackIdsToRemove)
+            let tracksToRemove = await tracksWithArtwork(byIds: trackIdsToRemove)
             await playlistManager.removeTracksFromPlaylist(tracks: tracksToRemove, playlistID: playlistID)
         }
 
@@ -618,7 +633,10 @@ extension RegularPlaylistEditorSheet {
 
             // Keep every match; tracks already in the playlist are shown dimmed (not hidden)
             // so the results stay a full picture of the library.
-            let results = LibrarySearch.searchTracks([], with: trimmedQuery)
+            let database = libraryManager.databaseManager
+            let results = await Task.detached(priority: .userInitiated) {
+                database.searchTracks(trimmedQuery)
+            }.value
 
             await MainActor.run {
                 guard !Task.isCancelled else { return }

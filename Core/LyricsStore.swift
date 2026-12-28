@@ -40,7 +40,7 @@ final class LyricsStore: ObservableObject {
     func select(
         _ source: LyricsSource,
         for track: Track,
-        using dbQueue: DatabaseQueue,
+        using dbQueue: any DatabaseWriter,
         databaseManager: DatabaseManager?
     ) async {
         chosenSources[track.id] = source
@@ -49,7 +49,7 @@ final class LyricsStore: ObservableObject {
 
     func lyrics(
         for track: Track,
-        using dbQueue: DatabaseQueue,
+        using dbQueue: any DatabaseWriter,
         databaseManager: DatabaseManager?,
         forceReload: Bool = false
     ) async throws -> Lyrics {

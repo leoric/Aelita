@@ -42,6 +42,7 @@ struct HomeView: View {
     @State private var pinnedEntity: (any Entity)?
     @State private var resolvedPinnedItemID: Int64?
     @State private var resolvingPinnedItemID: Int64?
+    @State private var pinnedLoadTask: Task<Void, Never>?
     @State private var homeDetail: HomeDetailTarget?
     /// Carries the role behind an album-artist or composer tile into its detail view.
     @State private var detailRoleCarrier: PinnedItem?
@@ -104,6 +105,7 @@ struct HomeView: View {
                 pinnedEntity = nil
                 resolvedPinnedItemID = nil
                 resolvingPinnedItemID = nil
+                pinnedLoadTask?.cancel()
 
                 if case .pinned(let pinnedItem)? = newItem?.source {
                     loadTracksForPinnedItem(pinnedItem)
@@ -209,8 +211,9 @@ struct HomeView: View {
                     PlaylistDetailView(playlist: playlist)
                 } else if let entity = pinnedEntity, resolvedPinnedItemID == pinnedItem.id {
                     EntityDetailView(entity: entity, pinnedItem: pinnedItem)
-                } else if (pinnedItem.filterType == .artists || pinnedItem.filterType == .albums)
-                            && (resolvingPinnedItemID == pinnedItem.id || !libraryManager.entitiesLoaded) {
+                } else if resolvingPinnedItemID == pinnedItem.id
+                            || ((pinnedItem.filterType == .artists || pinnedItem.filterType == .albums)
+                                && !libraryManager.entitiesLoaded) {
                     ActivityAnimation(size: .large)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -222,12 +225,6 @@ struct HomeView: View {
         }
     }
 
-    private func buildArtistEntityForPerson(name: String) -> ArtistEntity {
-        let data = libraryManager.databaseManager.getArtistArtworkAndBio(for: name)
-        let trackCount = pinnedItemTracks.count
-        return ArtistEntity(name: name, trackCount: trackCount, artworkData: data.artworkData)
-    }
-    
     // MARK: - Helpers
     
     private var emptySelectionView: some View {
@@ -254,11 +251,27 @@ struct HomeView: View {
             return
         }
 
-        let tracks = item.itemType == .playlist
-            ? playlistManager.getTracksForPinnedPlaylist(item)
-            : libraryManager.getTracksForPinnedItem(item)
+        // Playlists are shown by `PlaylistDetailView`, which loads its own tracks.
+        guard item.itemType != .playlist else { return }
 
+        resolvingPinnedItemID = item.id
+        let database = libraryManager.databaseManager
+        pinnedLoadTask = Task {
+            let (tracks, personArtwork) = await Task.detached(priority: .userInitiated) {
+                let isPerson = item.filterType == .albumArtists || item.filterType == .composers
+                return (
+                    database.getTracksForPinnedItem(item),
+                    isPerson ? item.filterValue.flatMap { database.getArtistArtworkAndBio(for: $0).artworkData } : nil
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            showPinnedItem(item, tracks: tracks, personArtwork: personArtwork)
+        }
+    }
+
+    private func showPinnedItem(_ item: PinnedItem, tracks: [Track], personArtwork: Data?) {
         pinnedItemTracks = tracks
+        resolvingPinnedItemID = nil
 
         // Folders are identified by path (filterType is nil); build a FolderEntity directly.
         if item.itemType == .folder {
@@ -279,7 +292,7 @@ struct HomeView: View {
             case .albums, .singlesAndEPs:
                 loadPinnedArtistOrAlbumEntity(item, filterType: filterType, filterValue: filterValue)
             case .albumArtists, .composers:
-                pinnedEntity = buildArtistEntityForPerson(name: filterValue)
+                pinnedEntity = ArtistEntity(name: filterValue, trackCount: tracks.count, artworkData: personArtwork)
                 resolvedPinnedItemID = item.id
             case .genres, .decades, .years:
                 pinnedEntity = CategoryEntity(name: filterValue, trackCount: tracks.count, filterType: filterType)

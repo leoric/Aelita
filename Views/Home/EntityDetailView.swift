@@ -26,6 +26,7 @@ struct EntityDetailView: View {
     @State private var artistBio: String?
     @State private var gradientColors: [Color] = []
     @State private var gradientTask: Task<Void, Never>?
+    @State private var loadTask: Task<Void, Never>?
 
     init(entity: any Entity, onBack: (() -> Void)? = nil, pinnedItem: PinnedItem? = nil) {
         self.entity = entity
@@ -92,6 +93,7 @@ struct EntityDetailView: View {
                 updateGradientColors()
             }
         }
+        // The load isn't cancelled here, or a view that reappears would keep its spinner.
         .onDisappear { gradientTask?.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: .tracksRemovedFromLibrary)) { notification in
             guard let ids = notification.userInfo?["trackIds"] as? Set<Int64> else { return }
@@ -472,55 +474,70 @@ extension EntityDetailView {
     }
 
     private func loadTracks() {
+        loadTask?.cancel()
         isLoading = true
+        tracks = []
+        artistBio = nil
 
-        let fetchedTracks: [Track]
+        let database = libraryManager.databaseManager
+        let entity = entity
+        let pinnedItem = pinnedItem
 
+        loadTask = Task {
+            let (fetchedTracks, bio) = await Task.detached(priority: .userInitiated) {
+                (
+                    Self.fetchTracks(for: entity, pinnedItem: pinnedItem, from: database),
+                    // Artist bio for person entities (artists, album artists, composers)
+                    entity is ArtistEntity ? database.getArtistBio(for: entity.name) : nil
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+
+            globalFallbackSortOrder = TrackSortPreferences.loadGlobal()
+
+            // Albums and people use local presentation ordering; everything else follows the global sort.
+            if entity is AlbumEntity {
+                trackTableSortOrder = Track.albumSortOrder
+            } else if isPersonEntity {
+                trackTableSortOrder = Track.artistSortOrder
+            } else {
+                trackTableSortOrder = globalFallbackSortOrder
+            }
+
+            tracks = fetchedTracks
+            artistBio = bio
+            isLoading = false
+        }
+    }
+
+    private nonisolated static func fetchTracks(
+        for entity: any Entity,
+        pinnedItem: PinnedItem?,
+        from database: DatabaseManager
+    ) -> [Track] {
         // When pinnedItem is provided, use the unified pinned item track loader
-        if let pinnedItem = pinnedItem {
-            fetchedTracks = libraryManager.databaseManager.getTracksForPinnedItem(pinnedItem)
-        } else if entity is ArtistEntity {
-            fetchedTracks = libraryManager.databaseManager.getTracksForArtistEntity(entity.name)
-        } else if let albumEntity = entity as? AlbumEntity {
-            fetchedTracks = libraryManager.databaseManager.getTracksForAlbumEntity(albumEntity)
-        } else if let categoryEntity = entity as? CategoryEntity {
-            // Reached when a Discover genre/decade tile is opened, where no PinnedItem
-            // exists. Genres resolve via the denormalized `tracks.genre` column and
-            // decades via a year range; see DMQueries.getTracksByFilterType.
-            fetchedTracks = libraryManager.databaseManager.getTracksByFilterType(
-                categoryEntity.filterType,
-                value: categoryEntity.name
-            )
-        } else if let folder = entity as? FolderEntity, folder.includesSubfolders {
-            // An Explore folder from the Home sidebar (not a pinned folder).
-            fetchedTracks = libraryManager.databaseManager.getTracksBelowFolderPath(folder.path)
-        } else {
-            // Other FolderEntity values only arrive through the pinned path above, which
-            // has its own loader; there is no path-based lookup here by design.
-            fetchedTracks = []
+        if let pinnedItem {
+            return database.getTracksForPinnedItem(pinnedItem)
         }
-
-        globalFallbackSortOrder = TrackSortPreferences.loadGlobal()
-
-        // Albums and people use local presentation ordering; everything else follows the global sort.
-        if entity is AlbumEntity {
-            trackTableSortOrder = Track.albumSortOrder
-        } else if isPersonEntity {
-            trackTableSortOrder = Track.artistSortOrder
-        } else {
-            trackTableSortOrder = globalFallbackSortOrder
-        }
-
-        self.tracks = fetchedTracks
-
-        // Load artist bio for person entities (artists, album artists, composers)
         if entity is ArtistEntity {
-            artistBio = libraryManager.databaseManager.getArtistBio(for: entity.name)
-        } else {
-            artistBio = nil
+            return database.getTracksForArtistEntity(entity.name)
         }
-
-        self.isLoading = false
+        if let albumEntity = entity as? AlbumEntity {
+            return database.getTracksForAlbumEntity(albumEntity)
+        }
+        // Reached when a Discover genre/decade tile is opened, where no PinnedItem
+        // exists. Genres resolve via the denormalized `tracks.genre` column and
+        // decades via a year range; see DMQueries.getTracksByFilterType.
+        if let category = entity as? CategoryEntity {
+            return database.getTracksByFilterType(category.filterType, value: category.name)
+        }
+        // An Explore folder from the Home sidebar (not a pinned folder).
+        if let folder = entity as? FolderEntity, folder.includesSubfolders {
+            return database.getTracksBelowFolderPath(folder.path)
+        }
+        // Other FolderEntity values only arrive through the pinned path above, which
+        // has its own loader; there is no path-based lookup here by design.
+        return []
     }
 
     private func pinEntity() {

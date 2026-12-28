@@ -379,9 +379,9 @@ enum DatabaseMigrator {
     // swiftlint:enable function_body_length
 
     /// Apply all pending migrations to the database
-    static func migrate(_ dbQueue: DatabaseQueue) throws {
-        // Needed by v19 and by later track writes. A DatabaseQueue has a single
-        // connection, so registering it once here covers both.
+    static func migrate(_ dbQueue: any DatabaseWriter) throws {
+        // Needed by v19 and by later track writes, which all run on the single writer
+        // connection. Covers connections opened without `DatabaseManager.makePool`.
         try dbQueue.write { db in
             DatabaseManager.registerSearchFunction(in: db)
         }

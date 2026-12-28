@@ -222,6 +222,26 @@ class PlaylistManager: ObservableObject {
         }
     }
     
+    /// `loadPlaylistTracks(for:)` with the database read off the main thread.
+    @MainActor
+    func loadPlaylistTracksInBackground(for playlistId: UUID) async {
+        guard let playlist = playlists.first(where: { $0.id == playlistId }),
+              playlist.type == .regular,
+              playlist.tracks.isEmpty,
+              let dbManager = libraryManager?.databaseManager else {
+            return
+        }
+
+        let tracks = await Task.detached(priority: .userInitiated) {
+            dbManager.loadTracksForPlaylist(playlistId)
+        }.value
+
+        // The list may have been filled or reordered in the meantime.
+        if let index = playlists.firstIndex(where: { $0.id == playlistId }), playlists[index].tracks.isEmpty {
+            playlists[index].tracks = tracks
+        }
+    }
+
     /// Get tracks for a playlist, loading them if needed
     func getPlaylistTracks(_ playlist: Playlist) -> [Track] {
         if playlist.type == .smart {
