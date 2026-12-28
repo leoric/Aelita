@@ -206,8 +206,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         Logger.info("Aelita starting up...")
         Logger.info("Log file location: \(Logger.logFileURL?.path ?? "unknown")")
         
-        // Info-level logging in every build, release included
+        // For debug builds, you might want more verbose logging
+        #if DEBUG
         Logger.setMinimumLogLevel(.info)
+        #else
+        Logger.setMinimumLogLevel(.warning)
+        #endif
 
         // Capture snapshot after state restore and app launch is complete
         DispatchQueue.global(qos: .utility).async {
