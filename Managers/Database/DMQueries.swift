@@ -9,19 +9,61 @@ import Foundation
 import GRDB
 
 extension DatabaseManager {
-    /// Populate each track's own artwork, falling back to shared album artwork.
-    func populateAlbumArtworkForTracks(_ tracks: inout [Track], db: Database) throws {
-        try populateTrackArtwork(for: &tracks, db: db)
-        try populateAlbumArtwork(for: &tracks, db: db)
+    /// Points each track at its own artwork, falling back to shared album artwork.
+    /// Reads no image bytes.
+    func populateArtworkReferences(_ tracks: inout [Track], db: Database) throws {
+        let albumArtwork = try artworkIds(
+            table: "albums", column: "artwork_id", ids: tracks.compactMap(\.albumId), db: db
+        )
+        let trackArtwork = try artworkIds(
+            table: "tracks", column: "track_artwork_id", ids: tracks.compactMap(\.trackId), db: db
+        )
+
+        for i in tracks.indices {
+            let own = tracks[i].trackId.flatMap { trackArtwork[$0] }
+            let shared = tracks[i].albumId.flatMap { albumArtwork[$0] }
+            if let id = own ?? shared {
+                tracks[i].artworkReference = ArtworkReference(id: id, dbQueue: dbQueue)
+            }
+        }
     }
 
-    func populateAlbumArtworkForTracks(_ tracks: inout [Track]) {
+    /// The reference to an already stored image, or nil if these bytes aren't stored.
+    func artworkReference(for data: Data) -> ArtworkReference? {
         do {
-            try dbQueue.read { db in
-                try populateAlbumArtworkForTracks(&tracks, db: db)
+            return try dbQueue.read { db in
+                try ArtworkStore.reference(for: data, in: db, dbQueue: dbQueue)
             }
         } catch {
-            Logger.error("Failed to populate album artwork: \(error)")
+            Logger.error("Failed to look up artwork: \(error)")
+            return nil
+        }
+    }
+
+    func populateArtworkReferences(_ tracks: inout [Track]) {
+        do {
+            try dbQueue.read { db in
+                try populateArtworkReferences(&tracks, db: db)
+            }
+        } catch {
+            Logger.error("Failed to populate artwork references: \(error)")
+        }
+    }
+
+    /// Loads the bytes too, for the few tracks that are about to be shown large or played.
+    /// Tracks sharing a cover share one buffer.
+    private func populateArtworkData(_ tracks: inout [Track], db: Database) throws {
+        try populateArtworkReferences(&tracks, db: db)
+
+        var loaded: [Int64: (data: Data, fingerprint: String)] = [:]
+        for i in tracks.indices {
+            guard let reference = tracks[i].artworkReference else { continue }
+            if loaded[reference.id] == nil, let data = try ArtworkStore.data(id: reference.id, in: db) {
+                loaded[reference.id] = (data, data.artworkFingerprint)
+            }
+            guard let artwork = loaded[reference.id] else { continue }
+            tracks[i].setArtworkData(artwork.data, fingerprint: artwork.fingerprint)
+            tracks[i].artworkReference = reference
         }
     }
     
@@ -100,12 +142,25 @@ extension DatabaseManager {
     /// returned in the same order as `trackIds` (a plain `IN` fetch returns DB order), so
     /// callers building a playlist preserve the intended track order.
     func getTracksWithArtwork(byIds trackIds: [Int64]) -> [Track] {
+        fetchTracks(byIds: trackIds, loadingArtwork: true)
+    }
+
+    /// Like `getTracksWithArtwork`, for tracks that only need to know which cover is theirs.
+    func getTracksWithArtworkReferences(byIds trackIds: [Int64]) -> [Track] {
+        fetchTracks(byIds: trackIds, loadingArtwork: false)
+    }
+
+    private func fetchTracks(byIds trackIds: [Int64], loadingArtwork: Bool) -> [Track] {
         do {
             return try dbQueue.read { db in
                 var tracks = try Track
                     .filter(trackIds.contains(Track.Columns.trackId))
                     .fetchAll(db)
-                try self.populateAlbumArtworkForTracks(&tracks, db: db)
+                if loadingArtwork {
+                    try self.populateArtworkData(&tracks, db: db)
+                } else {
+                    try self.populateArtworkReferences(&tracks, db: db)
+                }
 
                 let positionByID = Dictionary(uniqueKeysWithValues: trackIds.enumerated().map { ($1, $0) })
                 tracks.sort { (positionByID[$0.trackId ?? -1] ?? .max) < (positionByID[$1.trackId ?? -1] ?? .max) }
@@ -345,7 +400,7 @@ extension DatabaseManager {
                 tracks = tracks.sorted { $0.title < $1.title }
                 
                 // Populate album artwork
-                try populateAlbumArtworkForTracks(&tracks, db: db)
+                try populateArtworkReferences(&tracks, db: db)
                 
                 return tracks
             }
@@ -422,7 +477,7 @@ extension DatabaseManager {
                     .fetchAll(db)
             }
             
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
             return tracks
         } catch {
             Logger.error("Failed to get tracks for artist entity: \(error)")
@@ -459,7 +514,7 @@ extension DatabaseManager {
                 }
             }
             
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
             return tracks
         } catch {
             Logger.error("Failed to get tracks for album entity: \(error)")
@@ -593,7 +648,7 @@ extension DatabaseManager {
                     .fetchAll(db)
             }
 
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
             
             return tracks
         } catch {
@@ -611,7 +666,7 @@ extension DatabaseManager {
                     .fetchAll(db)
             }
             
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
             
             return tracks
         } catch {
@@ -643,7 +698,7 @@ extension DatabaseManager {
 
             tracks = tracks.filter { $0.url.deletingLastPathComponent().path == folderPath }
 
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
 
             return tracks
         } catch {
@@ -830,60 +885,20 @@ extension DatabaseManager {
     
     // MARK: - Private Helpers
 
-    private func populateAlbumArtwork(for tracks: inout [Track], db: Database) throws {
-        let albumIds = tracks.compactMap { $0.albumId }.removingDuplicates()
-        guard !albumIds.isEmpty else { return }
-
-        var artworkMap: [Int64: (data: Data, fingerprint: String)] = [:]
-        for chunk in albumIds.chunked(into: 500) {
+    private func artworkIds(table: String, column: String, ids: [Int64], db: Database) throws -> [Int64: Int64] {
+        var result: [Int64: Int64] = [:]
+        for chunk in ids.removingDuplicates().chunked(into: 500) {
             let sql = """
-                SELECT albums.id AS id, artwork.data AS artwork_data
-                FROM albums
-                JOIN artwork ON artwork.id = albums.artwork_id
-                WHERE albums.id IN (\(databaseQuestionMarks(count: chunk.count)))
+                SELECT id, \(column) AS artwork_id
+                FROM \(table)
+                WHERE \(column) IS NOT NULL AND id IN (\(databaseQuestionMarks(count: chunk.count)))
                 """
             for row in try Row.fetchAll(db, sql: sql, arguments: StatementArguments(chunk)) {
-                if let id: Int64 = row["id"],
-                   let artwork: Data = row["artwork_data"] {
-                    artworkMap[id] = (artwork, artwork.artworkFingerprint)
+                if let id: Int64 = row["id"], let artworkId: Int64 = row["artwork_id"] {
+                    result[id] = artworkId
                 }
             }
         }
-        
-        for i in 0..<tracks.count where tracks[i].albumArtworkData == nil {
-            if let albumId = tracks[i].albumId,
-               let artwork = artworkMap[albumId] {
-                tracks[i].setArtworkData(artwork.data, fingerprint: artwork.fingerprint)
-            }
-        }
-    }
-
-    private func populateTrackArtwork(for tracks: inout [Track], db: Database) throws {
-        let trackIdsNeedingArtwork = tracks.compactMap { $0.trackId }
-        
-        guard !trackIdsNeedingArtwork.isEmpty else { return }
-
-        var artworkMap: [Int64: (data: Data, fingerprint: String)] = [:]
-        for chunk in trackIdsNeedingArtwork.chunked(into: 500) {
-            let sql = """
-                SELECT tracks.id AS id, artwork.data AS track_artwork_data
-                FROM tracks
-                JOIN artwork ON artwork.id = tracks.track_artwork_id
-                WHERE tracks.id IN (\(databaseQuestionMarks(count: chunk.count)))
-                """
-            for row in try Row.fetchAll(db, sql: sql, arguments: StatementArguments(chunk)) {
-                if let id: Int64 = row["id"],
-                   let artwork: Data = row["track_artwork_data"] {
-                    artworkMap[id] = (artwork, artwork.artworkFingerprint)
-                }
-            }
-        }
-        
-        for i in 0..<tracks.count {
-            if let trackId = tracks[i].trackId,
-               let artwork = artworkMap[trackId] {
-                tracks[i].setArtworkData(artwork.data, fingerprint: artwork.fingerprint)
-            }
-        }
+        return result
     }
 }

@@ -1193,6 +1193,10 @@ final class TrackArtworkCache: @unchecked Sendable {
     }
 
     func artworkIdentity(for track: Track) -> String {
+        // One cache entry per stored cover, however many tracks use it.
+        if let reference = track.artworkReference {
+            return "\(reference.identity)-trackCell"
+        }
         let trackIdentity = track.trackId?.description ?? track.url.path
         let fingerprint = track.artworkFingerprint ?? "none"
         return "\(trackIdentity)-\(fingerprint)-trackCell"
@@ -1221,7 +1225,7 @@ final class TrackArtworkCache: @unchecked Sendable {
 
             // Decode with NSImage(data:) and resize via CGContext to avoid
             // CGImageSource errors under concurrent load from rapid scrolling
-            guard let data = track.albumArtworkData,
+            guard let data = track.loadArtworkData(),
                   let nsImage = NSImage(data: data),
                   let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                 return nil

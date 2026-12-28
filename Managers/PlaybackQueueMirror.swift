@@ -196,14 +196,18 @@ extension PlaybackManager {
         hydrateArtworkWindow()
     }
 
-    /// Keeps artwork loading bounded to the playing entry and its successor.
+    /// Keeps cover bytes on the playing entry and its neighbours only.
     func hydrateArtworkWindow() {
         guard let currentEntryId,
               let currentPosition = queuePosition(ofEntry: currentEntryId) else { return }
 
         var candidates: [(entryId: AudioEntryId, trackID: Int64)] = []
-        let positions = [currentPosition, playlistManager.peekNextTrack()?.index].compactMap { $0 }
-        for position in Set(positions) {
+        // The previous entry too, so skipping back shows its cover at once.
+        let positions = Set(
+            [currentPosition - 1, currentPosition, playlistManager.peekNextTrack()?.index].compactMap { $0 }
+        )
+        releaseArtwork(outside: positions)
+        for position in positions {
             guard mirror.indices.contains(position),
                   mirror[position].track.artworkData == nil,
                   let trackID = mirror[position].track.trackId else { continue }
@@ -229,10 +233,19 @@ extension PlaybackManager {
         }
     }
 
+    private func releaseArtwork(outside positions: Set<Int>) {
+        for position in mirror.indices where !positions.contains(position) {
+            var track = mirror[position].track
+            guard track.artworkData != nil, track.artworkReference != nil else { continue }
+            track.releaseArtworkData()
+            installHydratedTrack(track, for: mirror[position].entryId)
+        }
+    }
+
     /// Shows a newly added cover on the playing track and on queued tracks that share it.
     func installCover(_ data: Data, trackId: Int64, albumId: Int64?) {
         func needsCover(_ track: Track) -> Bool {
-            track.artworkData == nil
+            !track.hasArtwork
                 && (track.trackId == trackId || (albumId != nil && track.albumId == albumId))
         }
 

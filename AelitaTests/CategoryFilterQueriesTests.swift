@@ -250,7 +250,7 @@ extension SharedState {
             }
 
             let entities = HideDuplicatesSetting.with(false) { library.manager.getArtistEntities() }
-            let byName = Dictionary(uniqueKeysWithValues: entities.map { ($0.name, $0.artworkData) })
+            let byName = Dictionary(uniqueKeysWithValues: entities.map { ($0.name, $0.artworkReference?.loadData()) })
 
             #expect(byName["fetched"] == cover)
             #expect(byName["embedded"] == (ArtistBioManager.shared.isArtistInfoFetchEnabled ? nil : cover))

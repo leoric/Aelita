@@ -555,9 +555,9 @@ extension SharedState {
             try library.insertFullTrack("Loose")
             var tracks = HideDuplicatesSetting.with(false) { library.manager.getAllTracks() }
 
-            library.manager.populateAlbumArtworkForTracks(&tracks)
+            library.manager.populateArtworkReferences(&tracks)
 
-            #expect(tracks.allSatisfy { $0.artworkData == nil })
+            #expect(tracks.allSatisfy { !$0.hasArtwork })
         }
     }
 }

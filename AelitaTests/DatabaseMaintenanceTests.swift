@@ -246,6 +246,22 @@ extension SharedState {
             #expect(await library.manager.runPendingBackgroundMigrations() == false)
         }
 
+        @Test("a cover stored after a reset doesn't reuse an earlier cache identity")
+        func resetChangesArtworkIdentity() throws {
+            let library = try TestLibrary()
+            func store(_ data: Data) throws -> ArtworkReference {
+                try library.queue.write { db in _ = try ArtworkStore.intern(data, in: db) }
+                return try #require(library.manager.artworkReference(for: data))
+            }
+
+            let before = try store(Data([1]))
+            try library.manager.resetDatabase()
+            let after = try store(Data([2]))
+
+            #expect(after.id == before.id)
+            #expect(after.identity != before.identity)
+        }
+
         @Test("vacuum, analyze and checkpoint leave the data alone")
         func maintenance() async throws {
             let library = try TestLibrary()

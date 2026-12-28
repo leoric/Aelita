@@ -52,13 +52,23 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
     // Album reference (for artwork lookup)
     var albumId: Int64?
     
-    // Transient properties for track artwork (populated separately)
+    // Transient properties for track artwork (populated separately). Lists carry only the
+    // reference; the bytes are set on the few tracks that are playing or about to.
+    var artworkReference: ArtworkReference?
     var albumArtworkData: Data?
     private(set) var artworkFingerprint: String?
 
     mutating func setArtworkData(_ data: Data?, fingerprint: String? = nil) {
+        artworkReference = nil
         albumArtworkData = data
         artworkFingerprint = fingerprint ?? data?.artworkFingerprint
+    }
+
+    /// Drops loaded bytes that can be read back through the reference.
+    mutating func releaseArtworkData() {
+        guard artworkReference != nil else { return }
+        albumArtworkData = nil
+        artworkFingerprint = nil
     }
 
     var filename: String {
@@ -222,6 +232,15 @@ extension Track {
     /// Computed property for artwork
     var artworkData: Data? {
         albumArtworkData
+    }
+
+    var hasArtwork: Bool {
+        albumArtworkData != nil || artworkReference != nil
+    }
+
+    /// The cover bytes, read from the database if this track doesn't hold them.
+    func loadArtworkData() -> Data? {
+        albumArtworkData ?? artworkReference?.loadData()
     }
 
     var sortableLastPlayedDate: Date {

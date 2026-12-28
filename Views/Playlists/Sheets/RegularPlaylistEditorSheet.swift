@@ -546,7 +546,7 @@ extension RegularPlaylistEditorSheet {
             // Create: the staged list is the playlist's initial contents.
             let trackIdsToAdd = stagedTracks.compactMap { $0.trackId }
             Task<Void, Never> {
-                let tracks = await tracksWithArtwork(byIds: trackIdsToAdd)
+                let tracks = await referencedTracks(byIds: trackIdsToAdd)
                 await MainActor.run {
                     _ = playlistManager.createRegularPlaylist(name: trimmedName, tracks: tracks)
                 }
@@ -554,10 +554,10 @@ extension RegularPlaylistEditorSheet {
         }
     }
 
-    private func tracksWithArtwork(byIds ids: [Int64]) async -> [Track] {
+    private func referencedTracks(byIds ids: [Int64]) async -> [Track] {
         let database = libraryManager.databaseManager
         return await Task.detached(priority: .userInitiated) {
-            database.getTracksWithArtwork(byIds: ids)
+            database.getTracksWithArtworkReferences(byIds: ids)
         }.value
     }
 
@@ -576,12 +576,12 @@ extension RegularPlaylistEditorSheet {
         }
 
         if !trackIdsToAdd.isEmpty {
-            let tracksToAdd = await tracksWithArtwork(byIds: trackIdsToAdd)
+            let tracksToAdd = await referencedTracks(byIds: trackIdsToAdd)
             await playlistManager.addTracksToPlaylist(tracks: tracksToAdd, playlistID: playlistID)
         }
 
         if !trackIdsToRemove.isEmpty {
-            let tracksToRemove = await tracksWithArtwork(byIds: trackIdsToRemove)
+            let tracksToRemove = await referencedTracks(byIds: trackIdsToRemove)
             await playlistManager.removeTracksFromPlaylist(tracks: tracksToRemove, playlistID: playlistID)
         }
 

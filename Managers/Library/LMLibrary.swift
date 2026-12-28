@@ -199,10 +199,13 @@ extension LibraryManager {
     func updateArtistEntityArtwork(name: String, artworkData: Data?) {
         if let index = cachedArtistEntities.firstIndex(where: { $0.name == name }) {
             let old = cachedArtistEntities[index]
+            // Keep only the reference when the image is stored, so a long fetch doesn't pile up bytes.
+            let reference = artworkData.flatMap { databaseManager.artworkReference(for: $0) }
             cachedArtistEntities[index] = ArtistEntity(
                 name: old.name,
                 trackCount: old.trackCount,
-                artworkData: artworkData
+                artworkData: reference == nil ? artworkData : nil,
+                artworkReference: reference
             )
         }
 

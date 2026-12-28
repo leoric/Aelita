@@ -370,7 +370,7 @@ extension DatabaseManager {
                     }
                 }
                 
-                try populateAlbumArtworkForTracks(&sortedTracks, db: db)
+                try populateArtworkReferences(&sortedTracks, db: db)
                 
                 return sortedTracks
             }

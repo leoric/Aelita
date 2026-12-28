@@ -19,7 +19,7 @@ extension SharedState {
             fx.selectFirstTrack()
             let image = try ViewFixture.sampleImage()
             let album = try #require(fx.libraryManager.albumEntities.first)
-            #expect(album.artworkData != nil)
+            #expect(album.artworkReference?.loadData() != nil)
 
             try await fx.render(ArtworkImageWell(
                 artworkData: .constant(image),

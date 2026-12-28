@@ -298,7 +298,7 @@ struct LibraryView: View {
 
                         let tracks = await Task.detached {
                             var tracks = libManager.getTracksBy(filterType: filterType, value: filterValue, albumId: albumId)
-                            libManager.databaseManager.populateAlbumArtworkForTracks(&tracks)
+                            libManager.databaseManager.populateArtworkReferences(&tracks)
                             return tracks
                         }.value
 

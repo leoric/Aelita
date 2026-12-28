@@ -149,7 +149,7 @@ extension DatabaseManager {
             // For album entities with albumId, use the dedicated method
             if filterType == .albums, let albumId = item.albumId {
                 var tracks = getTracksByFilterType(.albums, value: filterValue, albumId: albumId)
-                populateAlbumArtworkForTracks(&tracks)
+                populateArtworkReferences(&tracks)
                 return tracks
             }
             
@@ -161,7 +161,7 @@ extension DatabaseManager {
                 : getTracksByFilterType(filterType, value: filterValue)
 
             // Populate album artwork if needed
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
 
             return tracks
 

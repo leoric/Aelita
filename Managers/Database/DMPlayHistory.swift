@@ -122,7 +122,7 @@ extension DatabaseManager {
                 }
                 guard let found else { return nil }
                 var tracks = [found]
-                try populateAlbumArtworkForTracks(&tracks, db: db)
+                try populateArtworkReferences(&tracks, db: db)
                 return tracks.first
             }
         } catch {

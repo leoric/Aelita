@@ -77,8 +77,9 @@ extension Track {
         discNumber = other.discNumber
         isDuplicate = other.isDuplicate
         dateAdded = other.dateAdded
-        if albumId != other.albumId || albumArtworkData == nil {
+        if albumId != other.albumId || !hasArtwork {
             setArtworkData(other.albumArtworkData, fingerprint: other.artworkFingerprint)
+            artworkReference = other.artworkReference
         }
         albumId = other.albumId
     }
@@ -86,9 +87,10 @@ extension Track {
     /// This track with the artwork `old` already had loaded, if it is the same album and
     /// this copy (typically a fresh database row) has none.
     func carryingArtwork(from old: Track) -> Track {
-        guard albumArtworkData == nil, albumId == old.albumId, let data = old.albumArtworkData else { return self }
+        guard !hasArtwork, albumId == old.albumId, old.hasArtwork else { return self }
         var track = self
-        track.setArtworkData(data, fingerprint: old.artworkFingerprint)
+        track.setArtworkData(old.albumArtworkData, fingerprint: old.artworkFingerprint)
+        track.artworkReference = old.artworkReference
         return track
     }
 }

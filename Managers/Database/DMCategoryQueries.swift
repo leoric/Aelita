@@ -50,7 +50,7 @@ extension DatabaseManager {
                 let sql = """
                     SELECT
                         artists.name,
-                        \(ArtworkStore.dataSQL(for: "artists")) AS artwork_data,
+                        artists.artwork_id,
                         artists.image_source,
                         COUNT(DISTINCT track_artists.track_id) as trackCount
                     FROM artists
@@ -63,13 +63,13 @@ extension DatabaseManager {
 
                 struct ArtistInfo: FetchableRecord {
                     let name: String
-                    let artworkData: Data?
+                    let artworkId: Int64?
                     let imageSource: String?
                     let trackCount: Int
 
                     init(row: Row) throws {
                         name = row["name"]
-                        artworkData = row["artwork_data"]
+                        artworkId = row["artwork_id"]
                         imageSource = row["image_source"]
                         trackCount = row["trackCount"] ?? 0
                     }
@@ -77,14 +77,14 @@ extension DatabaseManager {
 
                 return try ArtistInfo.fetchAll(db, sql: sql, arguments: [role]).map { info in
                     // When fetch enabled: show fetched image or placeholder; when disabled: show album art
-                    let artworkData = isImageFetchEnabled
-                        ? (info.imageSource != nil ? info.artworkData : nil)
-                        : info.artworkData
+                    let artworkId = isImageFetchEnabled
+                        ? (info.imageSource != nil ? info.artworkId : nil)
+                        : info.artworkId
 
                     return ArtistEntity(
                         name: info.name,
                         trackCount: info.trackCount,
-                        artworkData: artworkData
+                        artworkReference: artworkId.map { ArtworkReference(id: $0, dbQueue: dbQueue) }
                     )
                 }
             }
@@ -151,7 +151,7 @@ extension DatabaseManager {
                         albums.id,
                         albums.title,
                         COUNT(tracks.id) as trackCount,
-                        \(ArtworkStore.dataSQL(for: "albums")) AS artwork_data,
+                        albums.artwork_id,
                         albums.release_year,
                         COALESCE(SUM(tracks.duration), 0) as totalDuration,
                         COALESCE(
@@ -177,7 +177,7 @@ extension DatabaseManager {
                     let id: Int64?
                     let title: String
                     let totalTracks: Int
-                    let artworkData: Data?
+                    let artworkId: Int64?
                     let releaseYear: Int?
                     let totalDuration: Double
                     let artistName: String?
@@ -187,7 +187,7 @@ extension DatabaseManager {
                         id = row["id"]
                         title = row["title"]
                         totalTracks = row["trackCount"] ?? 0
-                        artworkData = row["artwork_data"]
+                        artworkId = row["artwork_id"]
                         releaseYear = row["release_year"]
                         totalDuration = row["totalDuration"] ?? 0
                         artistName = row["artistName"]
@@ -203,7 +203,7 @@ extension DatabaseManager {
                     return AlbumEntity(
                         name: info.title,
                         trackCount: info.totalTracks,
-                        artworkData: info.artworkData,
+                        artworkReference: info.artworkId.map { ArtworkReference(id: $0, dbQueue: dbQueue) },
                         albumId: info.id,
                         year: info.releaseYear.map { String($0) } ?? "",
                         duration: info.totalDuration,

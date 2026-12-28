@@ -136,6 +136,7 @@ class DatabaseManager: ObservableObject {
 
         // Erase the database
         try dbQueue.erase()
+        ArtworkReference.invalidateIdentities()
 
         // Re-run migrations on the fresh database
         try DatabaseMigrator.migrate(dbQueue)

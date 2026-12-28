@@ -169,6 +169,10 @@ struct TrackDetailView: View {
                 updateGradientColors()
             }
         }
+        // The list row carries no cover bytes; the gradient waits for the full track.
+        .onChange(of: fullTrack?.artworkData) {
+            updateGradientColors()
+        }
         .onChange(of: colorScheme) {
             updateGradientColors()
         }
@@ -233,7 +237,7 @@ struct TrackDetailView: View {
         gradientTask?.cancel()
         gradientTask = ArtworkGradient.resolve(
             id: track.id,
-            artworkData: track.isExternal ? track.artworkData : track.albumArtworkData,
+            artworkData: track.isExternal ? track.artworkData : fullTrack?.artworkData ?? track.artworkData,
             enabled: useArtworkColors,
             isDark: colorScheme == .dark,
             animation: .easeOut(duration: AnimationDuration.mediumDuration)

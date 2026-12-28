@@ -10,6 +10,42 @@
 import CryptoKit
 import Foundation
 import GRDB
+import os
+
+/// A cover that stays in the database until something needs its bytes. A row's picture is
+/// only ever recompressed and ids are not reused until the database is erased, so the id
+/// together with the erase count serves as a cache identity.
+struct ArtworkReference: Sendable {
+    let id: Int64
+    let dbQueue: any DatabaseReader
+    private let generation: Int
+
+    init(id: Int64, dbQueue: any DatabaseReader) {
+        self.id = id
+        self.dbQueue = dbQueue
+        generation = Self.currentGeneration.withLock { $0 }
+    }
+
+    private static let currentGeneration = OSAllocatedUnfairLock(initialState: 0)
+
+    var identity: String { "\(ObjectIdentifier(dbQueue).hashValue)-\(generation)-\(id)" }
+
+    /// Call after erasing a database: ids start over, so cached images must stop matching.
+    static func invalidateIdentities() {
+        currentGeneration.withLock { $0 += 1 }
+    }
+
+    /// Blocks on the database: keep off the main thread for more than a few images, and
+    /// never call from inside a database access.
+    func loadData() -> Data? {
+        do {
+            return try dbQueue.read { db in try ArtworkStore.data(id: id, in: db) }
+        } catch {
+            Logger.error("Failed to load artwork \(id): \(error)")
+            return nil
+        }
+    }
+}
 
 enum ArtworkStore {
     // MARK: - Schema
@@ -71,6 +107,10 @@ enum ArtworkStore {
         if let id = try findId(forHash: digest, in: db) { return id }
         try db.execute(sql: "INSERT INTO artwork (hash, data) VALUES (?, ?)", arguments: [digest, data])
         return db.lastInsertedRowID
+    }
+
+    static func reference(for data: Data, in db: Database, dbQueue: any DatabaseReader) throws -> ArtworkReference? {
+        try findId(forHash: hash(of: data), in: db).map { ArtworkReference(id: $0, dbQueue: dbQueue) }
     }
 
     /// Swaps the bytes of one stored image (for example after recompression), keeping its id.

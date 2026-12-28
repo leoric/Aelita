@@ -334,7 +334,7 @@ extension DatabaseManager {
                     .limit(limit)
                     .fetchAll(db)
 
-                try populateAlbumArtworkForTracks(&tracks, db: db)
+                try populateArtworkReferences(&tracks, db: db)
 
                 return tracks
             }

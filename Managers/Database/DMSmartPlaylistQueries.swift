@@ -85,7 +85,7 @@ extension DatabaseManager {
         }
 
         var tracks = try query.fetchAll(db)
-        try populateAlbumArtworkForTracks(&tracks, db: db)
+        try populateArtworkReferences(&tracks, db: db)
         return tracks
     }
 

@@ -22,7 +22,7 @@ extension DatabaseManager {
                     .fetchAll(db)
             }
 
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
 
             return tracks
         } catch {

@@ -76,7 +76,7 @@ extension DatabaseManager {
                     .order(Track.Columns.title)
                     .fetchAll(db)
             }
-            populateAlbumArtworkForTracks(&tracks)
+            populateArtworkReferences(&tracks)
             return tracks
         } catch {
             Logger.error("Failed to fetch tracks below folder path: \(error)")

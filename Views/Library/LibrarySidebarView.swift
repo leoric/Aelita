@@ -184,7 +184,7 @@ struct LibrarySidebarView: View {
         switch item.filterType {
         case .artists, .albumArtists, .composers, .albums, .singlesAndEPs:
             return AnyView(LibrarySidebarArtworkView(
-                data: artworkIndex.data(for: item),
+                cover: artworkIndex.cover(for: item),
                 icon: item.icon,
                 isSelected: selectedSidebarItem?.id == item.id
             ))

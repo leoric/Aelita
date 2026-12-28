@@ -272,7 +272,7 @@ extension PlaylistManager {
         // Populate album artwork on matched tracks before creating the playlist
         // so that the collage artwork and gradient are available immediately
         var mutableTracks = matchResult.matchedTracks
-        libraryManager?.databaseManager.populateAlbumArtworkForTracks(&mutableTracks)
+        libraryManager?.databaseManager.populateArtworkReferences(&mutableTracks)
         let tracksWithArtwork = mutableTracks
 
         await MainActor.run {

@@ -445,17 +445,17 @@ struct Playlist: Identifiable, FetchableRecord, PersistableRecord {
     /// function of the playlist's *contents*, not its current sort/manual order.
     private func collageTracks() -> [Track] {
         let candidates = tracks
-            .filter { $0.artworkData != nil }
+            .filter(\.hasArtwork)
             .sorted { ($0.trackId ?? .max) < ($1.trackId ?? .max) }
         return Self.selectCollageTracks(from: candidates)
     }
 
     func collageArtworkSources(shuffled: Bool = false) -> [Data?] {
         let candidates = shuffled
-            ? tracks.filter { $0.artworkData != nil }.shuffled()
+            ? tracks.filter(\.hasArtwork).shuffled()
             : collageTracks()
         let selected = shuffled ? Self.selectCollageTracks(from: candidates) : candidates
-        return selected.map(\.artworkData)
+        return selected.map { $0.loadArtworkData() }
     }
 
     private static func selectCollageTracks(from candidates: [Track]) -> [Track] {
@@ -475,7 +475,7 @@ struct Playlist: Identifiable, FetchableRecord, PersistableRecord {
     }
 
     fileprivate static func renderCollageArtwork(from collageTracks: [Track]) -> Data? {
-        renderCollageArtwork(fromArtwork: collageTracks.map(\.artworkData))
+        renderCollageArtwork(fromArtwork: collageTracks.map { $0.loadArtworkData() })
     }
 
     /// Over raw artwork bytes, so station collections can share it: they have artwork

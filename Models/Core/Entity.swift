@@ -80,12 +80,14 @@ extension Entity {
 }
 
 // MARK: - Artist Entity
-struct ArtistEntity: Entity {
+struct ArtistEntity: StoredArtworkEntity {
     let id: UUID
     let name: String
     let tracks: [Track]
     let trackCount: Int
     let artworkData: Data?
+    /// Set instead of `artworkData` for library artists, whose images load on demand.
+    var artworkReference: ArtworkReference?
 
     var displayName: String { LibraryFilterType.artists.localizedDisplay(name) }
 
@@ -103,7 +105,8 @@ struct ArtistEntity: Entity {
         self.artworkData = trackWithArt?.albumArtworkData
     }
 
-    init(name: String, trackCount: Int, artworkData: Data? = nil) {
+    init(name: String, trackCount: Int, artworkData: Data? = nil, artworkReference: ArtworkReference? = nil) {
+        self.artworkReference = artworkReference
         self.id = UUID(name: name.lowercased(), namespace: EntityNamespaces.artist)
         self.name = name
         self.tracks = []
@@ -113,12 +116,14 @@ struct ArtistEntity: Entity {
 }
 
 // MARK: - Album Entity
-struct AlbumEntity: Entity {
+struct AlbumEntity: StoredArtworkEntity {
     let id: UUID
     let name: String
     let tracks: [Track]
     let trackCount: Int
     let artworkData: Data?
+    /// Set instead of `artworkData` for library albums, whose covers load on demand.
+    var artworkReference: ArtworkReference?
     let albumId: Int64?
     let year: String?
     let duration: Double?
@@ -153,6 +158,7 @@ struct AlbumEntity: Entity {
         name: String,
         trackCount: Int,
         artworkData: Data? = nil,
+        artworkReference: ArtworkReference? = nil,
         albumId: Int64? = nil,
         year: String? = nil,
         duration: Double? = nil,
@@ -171,6 +177,7 @@ struct AlbumEntity: Entity {
         self.tracks = []
         self.trackCount = trackCount
         self.artworkData = artworkData
+        self.artworkReference = artworkReference
         self.albumId = albumId
         self.year = year
         self.duration = duration
@@ -178,6 +185,25 @@ struct AlbumEntity: Entity {
         self.dateAdded = dateAdded
         self.releaseType = releaseType
         self.isReleaseTypeManual = isReleaseTypeManual
+    }
+
+}
+
+/// Entities whose artwork may still be in the database.
+protocol StoredArtworkEntity: Entity {
+    var artworkReference: ArtworkReference? { get }
+}
+
+extension StoredArtworkEntity {
+    var artworkIdentity: String {
+        let artwork = artworkReference?.identity ?? artworkData?.artworkFingerprint ?? "none"
+        return "\(id.uuidString)-\(artwork)"
+    }
+
+    func resolvedArtworkData(isDark: Bool) async -> Data? {
+        if let artworkData { return artworkData }
+        guard let artworkReference else { return nil }
+        return await Task.detached(priority: .utility) { artworkReference.loadData() }.value
     }
 }
 
