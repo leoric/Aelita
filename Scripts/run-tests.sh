@@ -3,9 +3,12 @@ set -euo pipefail
 
 # Usage: Scripts/run-tests.sh [options] [xcodebuild args...]
 #
-#   -q, --quiet           Show only problems: build errors, failed tests and their details, and a
-#                         one-line result. Everything xcodebuild prints is still saved to $LOG_FILE
-#                         (default build/test.log). The exit status is xcodebuild's either way.
+# By default only problems are shown: build errors, failed tests and their details, and a one-line
+# result. Everything xcodebuild prints is still saved to $LOG_FILE (default build/test.log).
+# The exit status is xcodebuild's either way.
+#
+#   -v, --verbose         Show xcodebuild's whole output (through xcpretty if installed)
+#                         instead. No log file is written.
 #   -s, --summary         After the run, also print the result bundle's test summary
 #                         (xcrun xcresulttool get test-results summary). Needs Xcode 16 or later.
 #                         Runtime warnings raised inside ViewInspector are left out (needs jq):
@@ -23,14 +26,14 @@ usage() {
   awk '/^# Usage:/ { p = 1 } p && !/^#/ { exit } p' "$0" | sed 's/^# \{0,1\}//'
 }
 
-QUIET=0
+VERBOSE=0
 SUMMARY=0
 SUMMARY_ONLY=0
 WRITE_CODE_COVERAGE=0
 ARGS=()
 for arg in "$@"; do
   case "$arg" in
-    -q|--quiet) QUIET=1 ;;
+    -v|--verbose) VERBOSE=1 ;;
     -s|--summary) SUMMARY=1 ;;
     -o|--summary-only) SUMMARY_ONLY=1 ;;
     -w|--write-coverage) WRITE_CODE_COVERAGE=1 ;;
@@ -138,9 +141,9 @@ filter_issues() {
   '
 }
 
-if [[ "$QUIET" == 1 ]]; then
+if [[ "$VERBOSE" == 0 ]]; then
   LOG_FILE="${LOG_FILE:-build/test.log}"
-  echo "Running tests (quiet). Full log: $LOG_FILE" >&2
+  echo "Running tests. Full log: $LOG_FILE" >&2
 
   set +e
   "${XCODEBUILD[@]}" "$@" 2>&1 | tee "$LOG_FILE" | filter_issues

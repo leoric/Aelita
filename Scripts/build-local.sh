@@ -4,15 +4,22 @@ set -euo pipefail
 # Run from the repository root regardless of where the script is invoked
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Like build-installer.sh, keep xcodebuild to itself unless asked: -quiet leaves
+# only warnings and errors.
+XCODEBUILD_FLAGS=(-quiet)
+
 INSTALL=false
 for arg in "$@"; do
   case "$arg" in
     --install)
       INSTALL=true
       ;;
+    -v|--verbose)
+      XCODEBUILD_FLAGS=()
+      ;;
     *)
       echo "Unknown option: $arg" >&2
-      echo "Usage: $0 [--install]" >&2
+      echo "Usage: $0 [--install] [-v|--verbose]" >&2
       exit 1
       ;;
   esac
@@ -28,6 +35,7 @@ mkdir -p build/local
 # Archive, as build-installer.sh does for releases. A plain `xcodebuild build`
 # leaves the symbols in the binary, which makes the app much larger.
 xcodebuild archive \
+  ${XCODEBUILD_FLAGS[@]+"${XCODEBUILD_FLAGS[@]}"} \
   -project Aelita.xcodeproj \
   -scheme Aelita \
   -configuration Release \

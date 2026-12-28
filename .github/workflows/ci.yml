@@ -132,7 +132,7 @@ jobs:
         run: |
           DERIVED_DATA="$HOME/Library/Developer/Xcode/DerivedData" \
           RESULT_BUNDLE="$RUNNER_TEMP/Test.xcresult" \
-            Scripts/run-tests.sh -q -clonedSourcePackagesDirPath .spm
+            Scripts/run-tests.sh -clonedSourcePackagesDirPath .spm
 
       - name: Upload xcresult on failure
         if: failure()
