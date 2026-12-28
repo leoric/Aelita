@@ -326,6 +326,7 @@ final class Logger {
 
 private final class LogFileManager {
     private let maxLogAge: TimeInterval = 7 * 24 * 60 * 60 // 7 days
+    private let maxLogSize = 5 * 1024 * 1024
     private let logFileName: String = {
         let bundleID = Bundle.main.bundleIdentifier ?? About.bundleIdentifier
         return bundleID.hasSuffix(".debug") ? "aelita-debug.log" : "aelita.log"
@@ -407,52 +408,24 @@ private final class LogFileManager {
         }
     }
     
+    /// Drops entries older than `maxLogAge` and keeps at most `maxLogSize` bytes.
     func performLogRotation() {
-        guard let logFileURL = logFileURL else { return }
-        
-        // Read the current log file
-        guard FileManager.default.fileExists(atPath: logFileURL.path),
-              let logContent = try? String(contentsOf: logFileURL, encoding: .utf8) else {
+        guard let logFileURL = logFileURL,
+              let data = try? Data(contentsOf: logFileURL, options: .mappedIfSafe) else {
             return
         }
-        
-        let lines = logContent.components(separatedBy: .newlines)
-        let cutoffDate = Date().addingTimeInterval(-maxLogAge)
 
-        var filteredLines: [String] = []
-        var keepingCurrentEntry = false
         let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        dateFormatter.dateFormat = StringFormat.logEntryFormat
+        let cutoff = dateFormatter.string(from: Date().addingTimeInterval(-maxLogAge))
 
-        // Multi-line entries (e.g. diagnostic snapshot JSON blocks) have a
-        // timestamped header followed by lines that don't start with `[`. Keep
-        // those continuation lines together with their header so blocks survive
-        // rotation intact.
-        let pattern = #"^\[([\d-]+ [\d:.]+)\]"#
-
-        for line in lines {
-            guard !line.isEmpty else { continue }
-
-            if let match = line.range(of: pattern, options: .regularExpression),
-               let dateString = line[match]
-                   .dropFirst()
-                   .dropLast()
-                   .split(separator: "]")
-                   .first,
-               let date = dateFormatter.date(from: String(dateString)) {
-                keepingCurrentEntry = date > cutoffDate
-                if keepingCurrentEntry {
-                    filteredLines.append(line)
-                }
-            } else if keepingCurrentEntry {
-                filteredLines.append(line)
-            }
+        let start = data.withUnsafeBytes { bytes in
+            Self.retainedStart(in: bytes, cutoff: Array(cutoff.utf8), maxSize: maxLogSize)
         }
-        
-        // Write filtered content back
-        let newContent = filteredLines.joined(separator: "\n") + "\n"
+        guard start > 0 else { return }
+
         do {
-            try newContent.write(to: logFileURL, atomically: true, encoding: .utf8)
+            try data.dropFirst(start).write(to: logFileURL, options: .atomic)
         } catch {
             // Using os_log directly to avoid print statement
             os_log(
@@ -462,6 +435,50 @@ private final class LogFileManager {
                 error.localizedDescription
             )
         }
+    }
+
+    /// Offset of the first entry to keep, or `bytes.count` if none qualifies.
+    ///
+    /// Entries are appended in time order, so everything after the first recent one is
+    /// kept untouched, including the continuation lines of multi-line entries. The
+    /// timestamps are fixed-width, most significant field first, so their bytes compare
+    /// in date order and need no parsing.
+    private static func retainedStart(
+        in bytes: UnsafeRawBufferPointer,
+        cutoff: [UInt8],
+        maxSize: Int
+    ) -> Int {
+        let newline = UInt8(ascii: "\n")
+        let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+
+        // True for a line that starts with "[<timestamp>]" newer than the cutoff.
+        func isRecentHeader(at offset: Int) -> Bool {
+            let end = offset + cutoff.count + 1
+            guard end < bytes.count,
+                  bytes[offset] == UInt8(ascii: "["),
+                  bytes[end] == UInt8(ascii: "]") else { return false }
+
+            let stamp = bytes[(offset + 1)..<end]
+            let isTimestamp = zip(stamp, cutoff).allSatisfy { byte, expected in
+                digits.contains(expected) ? digits.contains(byte) : byte == expected
+            }
+            return isTimestamp && cutoff.lexicographicallyPrecedes(stamp)
+        }
+
+        // Skip whatever is over the size limit, then move to the next line boundary.
+        var offset = max(0, bytes.count - maxSize)
+        while offset > 0, offset < bytes.count, bytes[offset - 1] != newline {
+            offset += 1
+        }
+
+        while offset < bytes.count {
+            if isRecentHeader(at: offset) { return offset }
+            while offset < bytes.count, bytes[offset] != newline {
+                offset += 1
+            }
+            offset += 1
+        }
+        return bytes.count
     }
     
     // Utility method to get log file location
