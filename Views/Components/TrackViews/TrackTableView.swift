@@ -215,7 +215,9 @@ struct TrackTableView: View {
         // kept out of it because one more modifier there exceeds the type checker's limits.
         trackTable
             .background(TableScrollHelper(trigger: scrollToSelectionToken))
-            .background(ForwardDeleteKeyHandler(action: requestDeleteOfSelection))
+            // Edit > Delete. The keys themselves are taken by the handler below.
+            .onDeleteCommand { handleDelete(isCommandPressed: false) }
+            .background(DeleteKeyHandler(action: handleDelete))
             .onReceive(NotificationCenter.default.publisher(for: .tracksRemovedFromLibrary)) { notification in
                 handleTracksRemoved(notification)
             }
@@ -879,10 +881,19 @@ private extension TrackTableView {
         }
     }
 
-    func requestDeleteOfSelection() {
+    /// Removes the selection from an editable playlist. Elsewhere, or with ⌘, asks to
+    /// delete it from the library.
+    func handleDelete(isCommandPressed: Bool) {
         let selected = displayedTracks.filter { selection.contains($0.id) }
         guard !selected.isEmpty else { return }
-        TrackDeletion.request(selected)
+
+        if !isCommandPressed,
+           let playlist = playlistManager.playlists.first(where: { $0.id == playlistID }),
+           playlist.type == .regular, playlist.isContentEditable {
+            PlaylistRemoval.request(selected, from: playlist, using: playlistManager)
+        } else {
+            TrackDeletion.request(selected)
+        }
     }
 
     func handleTracksRemoved(_ notification: Notification) {

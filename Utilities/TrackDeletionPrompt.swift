@@ -8,7 +8,7 @@ enum TrackDeletionMode {
     case moveToBin
 }
 
-/// Entry point for "Delete…" (context menu and forward-delete key): asks what to do with
+/// Entry point for "Delete…" (context menu and delete keys): asks what to do with
 /// the files, then deletes.
 enum TrackDeletion {
     @MainActor
@@ -78,5 +78,33 @@ enum TrackDeletion {
         bin.hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         return alert
+    }
+}
+
+/// Entry point for the delete keys in an editable playlist: asks, then removes the tracks
+/// from that playlist only.
+enum PlaylistRemoval {
+    @MainActor
+    static func request(_ tracks: [Track], from playlist: Playlist, using playlistManager: PlaylistManager) {
+        let name = DefaultPlaylists.displayName(for: playlist)
+        let alert = NSAlert()
+        if tracks.count == 1, let track = tracks.first {
+            alert.messageText = String(localized: "Remove “\(track.title)” from “\(name)”?")
+        } else {
+            alert.messageText = String(localized: "Remove \(tracks.count) tracks from “\(name)”?")
+        }
+        alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+
+        let handle: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            Task { await playlistManager.removeTracksFromPlaylist(tracks: tracks, playlistID: playlist.id) }
+        }
+
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window, completionHandler: handle)
+        } else {
+            handle(alert.runModal())
+        }
     }
 }

@@ -93,13 +93,13 @@ struct TrackListView: View {
             }
             return .handled
         }
-        .onKeyPress(.deleteForward) {
-            guard let track = selectedTrack else { return .ignored }
+        // This list is not a playlist, so ⌘ makes no difference.
+        .background(DeleteKeyHandler(isFocused: isFocused) { _ in
+            guard let track = selectedTrack else { return }
             DispatchQueue.main.async {
                 TrackDeletion.request([track])
             }
-            return .handled
-        }
+        })
         .onReceive(NotificationCenter.default.publisher(for: .tracksRemovedFromLibrary)) { notification in
             guard let ids = notification.userInfo?["trackIds"] as? Set<Int64> else { return }
             sortGeneration += 1
