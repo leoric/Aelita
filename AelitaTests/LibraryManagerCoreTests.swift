@@ -25,6 +25,26 @@ extension SharedState {
             #expect(!manager.entitiesLoaded)
         }
 
+        @Test("typing searches after a pause, clearing the field takes effect at once")
+        @MainActor
+        func searchAfterPause() async throws {
+            let manager = try TestLibrary().libraryManager()
+            let before = manager.searchRevision
+
+            manager.globalSearchText = "so"
+            manager.globalSearchText = "song"
+            #expect(manager.isSearchPending)
+            #expect(manager.searchRevision == before)
+
+            await manager.searchTask?.value
+            #expect(!manager.isSearchPending)
+            #expect(manager.searchRevision == before + 1)
+
+            manager.globalSearchText = ""
+            #expect(manager.searchResults.isEmpty)
+            #expect(manager.searchRevision == before + 2)
+        }
+
         @Test("the library is ready once it has folders, and during onboarding once enough has been found")
         func readiness() throws {
             let manager = try TestLibrary().libraryManager()

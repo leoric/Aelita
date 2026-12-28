@@ -36,10 +36,15 @@ class LibraryManager: ObservableObject {
     @Published var lastConsolidationOutcome: LibraryRefreshOutcome?
     @Published var globalSearchText: String = "" {
         didSet {
-            updateSearchResults()
+            searchTextDidChange()
         }
     }
     @Published var searchResults: [Track] = []
+    /// Bumped each time a search completes, also when it finds the same tracks as before.
+    @Published var searchRevision = 0
+    /// True from a keystroke until its results are in `searchResults`.
+    @Published var isSearchPending = false
+    var searchTask: Task<Void, Never>?
     @Published var discoverTracks: [Track] = []
     // Discover carousels. @Published can't live in an extension; the logic is in LMDiscover.
     @Published var featuredSection: DiscoverSection = .loading

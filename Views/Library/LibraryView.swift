@@ -24,13 +24,11 @@ struct LibraryView: View {
     private var showLibrarySidebar = true
 
     @State private var playbackTargetID = UUID()
-    @State private var isLibrarySearchActive = false
     @State private var isFilterLoading = false
     @State private var isViewReady = false
     @State private var trackTableSortOrder = [KeyPathComparator(\Track.title)]
     @State private var globalFallbackSortOrder = [KeyPathComparator(\Track.title, order: .forward)]
     @State private var filterUpdateTask: Task<Void, Never>?
-    @State private var searchUpdateTask: Task<Void, Never>?
     @State private var lastFilterUpdateAt: Date = .distantPast
     @State private var sortContext: LibraryTrackSortContext?
     @Binding var pendingFilter: LibraryFilterRequest?
@@ -66,8 +64,8 @@ struct LibraryView: View {
                 .onChange(of: pendingFilter) {
                     processPendingFilter()
                 }
-                .onChange(of: libraryManager.globalSearchText) {
-                    handleGlobalSearch()
+                .onChange(of: libraryManager.searchRevision) {
+                    updateFilteredTracks()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
                     updateFilteredTracks()
@@ -84,17 +82,6 @@ struct LibraryView: View {
         let request = libraryManager.routedToReleaseCategory(original)
         selectedFilterType = request.filterType
         pendingSelection = request
-    }
-
-    private func handleGlobalSearch() {
-        isLibrarySearchActive = true
-        searchUpdateTask?.cancel()
-        searchUpdateTask = Task {
-            try? await Task.sleep(nanoseconds: TimeConstants.searchDebounceDuration)
-            guard !Task.isCancelled else { return }
-            updateFilteredTracks()
-            isLibrarySearchActive = false
-        }
     }
 
     init(
@@ -158,7 +145,7 @@ struct LibraryView: View {
             if isFilterLoading {
                 ActivityAnimation(size: .large)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if cachedFilteredTracks.isEmpty && !isLibrarySearchActive {
+            } else if cachedFilteredTracks.isEmpty && !libraryManager.isSearchPending {
                 emptyFilterView
             } else {
                 TrackView(

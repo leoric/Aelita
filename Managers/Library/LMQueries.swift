@@ -93,13 +93,46 @@ extension LibraryManager {
         databaseManager.getTrackCountsByFolderPath()
     }
 
-    func updateSearchResults() {
-        if globalSearchText.isEmpty {
+    /// Waits for a pause in typing before searching.
+    func searchTextDidChange() {
+        updateSearchResults(after: TimeConstants.searchDebounceDuration)
+    }
+
+    /// Searches for the current text, replacing any search still under way. The database
+    /// is queried off the main thread.
+    /// - Returns: The running search, or nil if `searchResults` is already up to date.
+    @discardableResult
+    func updateSearchResults(after delay: UInt64 = 0) -> Task<Void, Never>? {
+        searchTask?.cancel()
+        searchTask = nil
+
+        // Anything shorter doesn't reach the database (see `LibrarySearch`).
+        let query = globalSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= 2 else {
             // When not searching, don't populate searchResults with all tracks
-            searchResults = []
-        } else {
-            // Use LibrarySearch which searches the database
-            searchResults = LibrarySearch.searchTracks(tracks, with: globalSearchText)
+            searchResults = globalSearchText.isEmpty ? [] : LibrarySearch.searchTracks(tracks, with: globalSearchText)
+            finishSearch()
+            return nil
         }
+
+        isSearchPending = true
+        let database = databaseManager
+        let task = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled else { return }
+
+            let results = await Task.detached(priority: .userInitiated) { database.searchTracks(query) }.value
+            guard !Task.isCancelled, let self else { return }
+
+            self.searchResults = results
+            self.finishSearch()
+        }
+        searchTask = task
+        return task
+    }
+
+    private func finishSearch() {
+        isSearchPending = false
+        searchRevision += 1
     }
 }

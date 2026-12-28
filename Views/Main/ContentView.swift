@@ -652,16 +652,20 @@ struct ContentView: View {
     private func resubmitSearch() {
         guard !libraryManager.globalSearchText.isEmpty else { return }
 
-        libraryManager.updateSearchResults()
+        Task { @MainActor in
+            await libraryManager.updateSearchResults()?.value
+            // Typing during the search replaces it, and may have cleared the field.
+            guard !libraryManager.isSearchPending, !libraryManager.globalSearchText.isEmpty else { return }
 
-        let results = libraryManager.searchResults
-        libraryFilterItem = LibraryFilterItem.allItem(for: libraryFilterType, totalCount: results.count)
-        librarySelectedSidebarItem = LibrarySidebarItem(allItemFor: libraryFilterType, count: results.count)
-        // A recreated LibraryView only reloads an empty cache, so fill it here.
-        libraryCachedTracks = results
+            let results = libraryManager.searchResults
+            libraryFilterItem = LibraryFilterItem.allItem(for: libraryFilterType, totalCount: results.count)
+            librarySelectedSidebarItem = LibrarySidebarItem(allItemFor: libraryFilterType, count: results.count)
+            // A recreated LibraryView only reloads an empty cache, so fill it here.
+            libraryCachedTracks = results
 
-        withAnimation(.easeInOut(duration: 0.25)) {
-            selectedTab = .library
+            withAnimation(.easeInOut(duration: 0.25)) {
+                selectedTab = .library
+            }
         }
     }
 

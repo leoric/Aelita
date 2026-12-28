@@ -372,6 +372,12 @@ enum DatabaseMigrator {
             }
         }
 
+        migrator.registerMigration("v22_add_nocase_path_index") { db in
+            // For `findTrackByPath`'s case-insensitive fallback; the unique index on
+            // `path` is case-sensitive, so every miss read the whole table.
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tracks_path_nocase ON tracks(path COLLATE NOCASE)")
+        }
+
         // Add new migrations here as: migrator.registerMigration("v21_description") { db in ... }
 
         return migrator

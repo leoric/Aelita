@@ -10,6 +10,7 @@ struct LibrarySidebarView: View {
     @Binding var selectedSidebarItem: LibrarySidebarItem?
 
     @State private var searchText = ""
+    @State private var wasSearching = false
     @State private var sortAscending = true
     /// Narrows Singles & EPs to one kind; nil shows both.
     @State private var releaseScope: ReleaseType?
@@ -70,6 +71,8 @@ struct LibrarySidebarView: View {
         .onReceive(libraryManager.$cachedArtistEntities) { _ in artworkGeneration += 1 }
         .onReceive(libraryManager.$cachedAlbumEntities) { _ in artworkGeneration += 1 }
         .onAppear {
+            wasSearching = !libraryManager.globalSearchText.isEmpty
+
             // First update the filtered items
             updateFilteredItems()
 
@@ -99,35 +102,8 @@ struct LibrarySidebarView: View {
             // Re-sort items when sort order changes
             updateFilteredItems()
         }
-        .onChange(of: libraryManager.globalSearchText) { oldValue, newValue in
-            Task {
-                try? await Task.sleep(nanoseconds: TimeConstants.searchDebounceDuration)
-                await MainActor.run {
-                    updateFilteredItems()
-                    
-                    // Handle transition between search and non-search modes
-                    if oldValue.isEmpty && !newValue.isEmpty {
-                        // Entering search mode - select "All" item
-                        let totalCount = libraryManager.searchResults.count
-                        let allItem = LibraryFilterItem.allItem(for: selectedFilterType, totalCount: totalCount)
-                        selectedFilterItem = allItem
-                        selectedSidebarItem = LibrarySidebarItem(allItemFor: selectedFilterType, count: totalCount)
-                    } else if !oldValue.isEmpty && newValue.isEmpty {
-                        // Exiting search mode - select first available item if current selection is "All"
-                        if let currentSelection = selectedFilterItem, currentSelection.isAllItem {
-                            if !filteredItems.isEmpty {
-                                selectedFilterItem = filteredItems.first
-                                if let filterItem = selectedFilterItem {
-                                    selectedSidebarItem = LibrarySidebarItem(filterItem: filterItem)
-                                }
-                            } else {
-                                selectedFilterItem = nil
-                                selectedSidebarItem = nil
-                            }
-                        }
-                    }
-                }
-            }
+        .onChange(of: libraryManager.searchRevision) {
+            handleSearchCompleted()
         }
         .onChange(of: pendingSelection) { _, request in
             if let request {
@@ -218,6 +194,28 @@ struct LibrarySidebarView: View {
     }
 
     // MARK: - Helper Methods
+
+    private func handleSearchCompleted() {
+        let isSearching = !libraryManager.globalSearchText.isEmpty
+        let entered = isSearching && !wasSearching
+        let exited = !isSearching && wasSearching
+        wasSearching = isSearching
+
+        if entered || (isSearching && selectedFilterItem?.isAllItem == true) {
+            // Select "All", or bring its count up to date
+            updateFilteredItems()
+            let totalCount = libraryManager.searchResults.count
+            selectedFilterItem = LibraryFilterItem.allItem(for: selectedFilterType, totalCount: totalCount)
+            selectedSidebarItem = LibrarySidebarItem(allItemFor: selectedFilterType, count: totalCount)
+        } else if exited {
+            updateFilteredItems()
+            // Select the first available item if the current selection is "All"
+            if selectedFilterItem?.isAllItem == true {
+                selectedFilterItem = filteredItems.first
+                selectedSidebarItem = filteredItems.first.map { LibrarySidebarItem(filterItem: $0) }
+            }
+        }
+    }
 
     private func initializeSelection() {
         // When not in search mode and no selection exists, select the first item if available
