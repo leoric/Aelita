@@ -13,7 +13,8 @@ protocol NativeTagWriter {
     static func readStats(from url: URL) throws -> TrackStats
     static func applyTrim(_ trim: TrackTrim, to url: URL) throws
     static func readTrim(from url: URL) throws -> TrackTrim
-    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws
+    static func readReplayGain(from url: URL) throws -> ReplayGainFields
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool) throws
     static func restore(_ snapshot: TagSnapshot, to url: URL) throws
 }
 
@@ -62,8 +63,13 @@ enum TagWriter {
         try requiredWriter(for: url).readTrim(from: url)
     }
 
-    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
-        try requiredWriter(for: url).applyReplayGain(tags, to: url)
+    static func loadReplayGain(from url: URL) throws -> ReplayGainFields {
+        try requiredWriter(for: url).readReplayGain(from: url)
+    }
+
+    /// Adds the values the file doesn't have, or all of them when `overwrite` is set.
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool = false) throws {
+        try requiredWriter(for: url).applyReplayGain(tags, to: url, overwrite: overwrite)
     }
 
     static func restore(_ snapshot: TagSnapshot, to url: URL) throws {

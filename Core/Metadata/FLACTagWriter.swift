@@ -52,9 +52,13 @@ enum FLACTagWriter {
     }
 
     /// Writes the ReplayGain and ITUNNORM comments, where missing.
-    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+    static func readReplayGain(from url: URL) throws -> ReplayGainFields {
+        VorbisComments.replayGainFields(in: try readComments(from: url))
+    }
+
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool = false) throws {
         try modify(url, touching: []) { comments in
-            VorbisComments.applyReplayGain(tags, to: &comments)
+            VorbisComments.applyReplayGain(tags, to: &comments, overwrite: overwrite)
         }
     }
 

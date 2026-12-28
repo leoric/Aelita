@@ -86,7 +86,7 @@ extension LibraryManager {
     ///   folder it came from. Otherwise each track stays in its own library folder.
     @MainActor
     func consolidateLibrary(into target: Folder? = nil) async {
-        guard !isConsolidating, !isScanning else { return }
+        guard !isConsolidating, !isScanning, !isGeneratingReplayGain else { return }
 
         let template: FilenameTemplate
         do {

@@ -39,6 +39,8 @@ struct LibraryTabView: View {
     @State private var showMergeAlbumsInfo = false
     @State private var showWriteStatsInfo = false
     @State private var isConfirmingStatsWrite = false
+    @State private var showGenerateReplayGainInfo = false
+    @State private var showReplayGainSheet = false
     @State private var showFoldersSheet = false
     @State private var stableScanningState = false
     @State private var scanningStateTimer: Timer?
@@ -48,6 +50,7 @@ struct LibraryTabView: View {
 
     private var isLibraryUpdateInProgress: Bool {
         libraryManager.isScanning || stableScanningState || libraryManager.isConsolidating
+            || libraryManager.isGeneratingReplayGain
     }
 
     var body: some View {
@@ -73,6 +76,7 @@ struct LibraryTabView: View {
             Section {
                 consolidateRow
                 writeStatsRow
+                generateReplayGainRow
             }
             Section {
                 resetRow
@@ -84,6 +88,9 @@ struct LibraryTabView: View {
         .overlay(refreshOverlay)
         .sheet(isPresented: $showConsolidateSheet) {
             ConsolidateLibrarySheet(libraryManager: libraryManager)
+        }
+        .sheet(isPresented: $showReplayGainSheet) {
+            GenerateReplayGainSheet(libraryManager: libraryManager)
         }
         .sheet(isPresented: $showFoldersSheet) {
             LibraryFoldersSheet()
@@ -363,6 +370,28 @@ struct LibraryTabView: View {
         }
     }
 
+    private var generateReplayGainRow: some View {
+        HStack {
+            Text(String(localized: "Generate and write ReplayGain tags"))
+            infoButton(
+                isPresented: $showGenerateReplayGainInfo,
+                text: String(localized: """
+                                    Measures your library and writes ReplayGain track and album gain and peak \
+                                    (-18 LUFS) and iTunNORM (-16 LUFS, per track) into MP3, M4A, FLAC and Opus \
+                                    files, mono or stereo. Albums need all their tracks measured.
+                                    """)
+            )
+
+            Spacer()
+
+            Button(action: { showReplayGainSheet = true }, label: {
+                Label("Generate...", systemImage: "waveform")
+            })
+            .disabled(isLibraryUpdateInProgress || libraryManager.isWritingStatistics)
+        }
+        .modifier(OutcomeBlink(outcome: libraryManager.lastReplayGainOutcome))
+    }
+
     private var resetRow: some View {
         HStack {
             Text(String(localized: "Reset all library data"))
@@ -431,10 +460,18 @@ struct LibraryTabView: View {
                     ? String(localized: "Preparing files...")
                     : libraryManager.statisticsWriteStatus
             )
+        } else if libraryManager.isGeneratingReplayGain {
+            progressOverlay(
+                title: String(localized: "Generating ReplayGain"),
+                message: libraryManager.replayGainStatus.isEmpty
+                    ? String(localized: "Preparing files...")
+                    : libraryManager.replayGainStatus,
+                onCancel: { libraryManager.cancelReplayGain() }
+            )
         }
     }
 
-    private func progressOverlay(title: String, message: String) -> some View {
+    private func progressOverlay(title: String, message: String, onCancel: (() -> Void)? = nil) -> some View {
         ZStack {
             Color.black.opacity(0.2)
                 .ignoresSafeArea()
@@ -453,6 +490,11 @@ struct LibraryTabView: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .frame(maxWidth: 250, minHeight: 32)
+                }
+
+                if let onCancel {
+                    Button("Cancel", role: .cancel, action: onCancel)
+                        .keyboardShortcut(.cancelAction)
                 }
             }
             .padding(.vertical, 30)

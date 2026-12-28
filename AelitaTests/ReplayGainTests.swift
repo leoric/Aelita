@@ -118,4 +118,68 @@ final class ReplayGainTests: TemporaryDirectoryTestCase {
             XCTAssertNoThrow(try LoudnessAnalyzer.analyze(url: url), name)
         }
     }
+
+    func testReadingReportsWrittenFields() throws {
+        for fixture in Fixture.allCases {
+            let url = try makeFile(fixture)
+            XCTAssertEqual(try TagWriter.loadReplayGain(from: url), [], "\(fixture)")
+
+            try TagWriter.applyReplayGain(tags, to: url)
+
+            XCTAssertEqual(try TagWriter.loadReplayGain(from: url), .track, "\(fixture)")
+        }
+    }
+
+    func testOverwriteReplacesValuesWithoutDuplicates() throws {
+        for fixture in Fixture.allCases {
+            let url = try makeFile(fixture)
+            try TagWriter.applyReplayGain(tags, to: url)
+            try TagWriter.applyReplayGain(otherTags, to: url, overwrite: true)
+
+            XCTAssertTrue(try contains(url, "-8.00 dB"), "\(fixture)")
+            XCTAssertFalse(try contains(url, "-2.00 dB"), "\(fixture)")
+            XCTAssertTrue(try contains(url, otherTags.soundCheck), "\(fixture)")
+            XCTAssertFalse(try contains(url, tags.soundCheck), "\(fixture)")
+            try assertAudioIntact(url, fixture)
+        }
+    }
+
+    func testOnlyMissingValuesAreFilled() {
+        var comments = [ID3v2Frame(
+            id: ReplayGainTags.gainName, flags: 0, data: Array("\(ReplayGainTags.gainName)=+1.00 dB".utf8)
+        )]
+        XCTAssertEqual(VorbisComments.replayGainFields(in: comments), .gain)
+
+        VorbisComments.applyReplayGain(tags, to: &comments)
+
+        XCTAssertEqual(VorbisComments.replayGainFields(in: comments), .track)
+        let text = comments.map { String(decoding: $0.data, as: UTF8.self) }
+        XCTAssertTrue(text.contains("REPLAYGAIN_TRACK_GAIN=+1.00 dB"))
+        XCTAssertTrue(text.contains("REPLAYGAIN_TRACK_PEAK=0.500000"))
+    }
+
+    func testSamplePeakIsUsedWithoutTruePeakScan() throws {
+        let url = directory.appendingPathComponent("tone.wav")
+        try writeTone(to: url, format: kAudioFormatLinearPCM)
+
+        let result = try LoudnessAnalyzer.analyze(url: url, truePeak: false)
+
+        XCTAssertEqual(try XCTUnwrap(Double(result.trackPeak)), 0.1, accuracy: 0.001)
+    }
+
+    func testAlbumValuesAreAddedToEveryFormat() throws {
+        let withAlbum = ReplayGainTags(
+            loudness: -16, truePeak: 0.5, samplePeaks: (0.5, 0.25), album: (loudness: -11, peak: 0.75)
+        )
+        for fixture in Fixture.allCases {
+            let url = try makeFile(fixture)
+            try TagWriter.applyReplayGain(tags, to: url)
+            try TagWriter.applyReplayGain(withAlbum, to: url)
+
+            XCTAssertEqual(try TagWriter.loadReplayGain(from: url), .all, "\(fixture)")
+            XCTAssertTrue(try contains(url, "-7.00 dB"), "\(fixture)")
+            XCTAssertTrue(try contains(url, "0.750000"), "\(fixture)")
+            try assertAudioIntact(url, fixture)
+        }
+    }
 }

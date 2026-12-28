@@ -92,9 +92,10 @@ struct SettingsView: View {
         }
     }
     
-    /// The Library tab covers itself with a modal overlay while it refreshes or writes statistics.
+    /// The Library tab covers itself with a modal overlay while it refreshes or writes to files.
     private var isDismissBlocked: Bool {
-        selectedTab == .library && (libraryManager.isScanning || libraryManager.isWritingStatistics)
+        selectedTab == .library && (libraryManager.isScanning || libraryManager.isWritingStatistics
+            || libraryManager.isGeneratingReplayGain)
     }
     
     private var tabbedButtonStyle: TabbedButtonStyle {

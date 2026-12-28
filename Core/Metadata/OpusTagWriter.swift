@@ -65,10 +65,16 @@ enum OpusTagWriter {
         return VorbisComments.stats(from: try readHeader(from: handle).comments)
     }
 
+    static func readReplayGain(from url: URL) throws -> ReplayGainFields {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return VorbisComments.replayGainFields(in: try readHeader(from: handle).comments)
+    }
+
     /// Writes the ReplayGain and ITUNNORM comments, where missing.
-    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool = false) throws {
         try modify(url, touching: []) { comments in
-            VorbisComments.applyReplayGain(tags, to: &comments)
+            VorbisComments.applyReplayGain(tags, to: &comments, overwrite: overwrite)
         }
     }
 

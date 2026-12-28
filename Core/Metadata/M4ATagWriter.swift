@@ -61,20 +61,35 @@ enum M4ATagWriter {
         }
     }
 
-    /// Writes the ReplayGain and iTunNORM freeform items, where missing.
-    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+    static func readReplayGain(from url: URL) throws -> ReplayGainFields {
+        replayGainFields(in: try readItems(from: url))
+    }
+
+    /// Writes the ReplayGain and iTunNORM freeform items, where missing unless `overwrite`.
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool = false) throws {
         try modify(url, touching: []) { items in
-            func has(_ name: String) -> Bool {
-                items.contains { $0.id == "----:" + name.uppercased() }
+            let kept: ReplayGainFields = overwrite ? [] : replayGainFields(in: items)
+            func put(_ field: ReplayGainFields, _ name: String, _ value: String) {
+                guard !kept.contains(field) else { return }
+                // Item ids are upper-cased when read, so this also drops other spellings.
+                items.removeAll { $0.id == "----:" + name.uppercased() }
+                setFreeform(name, value, in: &items)
             }
-            if !has(ReplayGainTags.gainName) {
-                setFreeform(ReplayGainTags.gainName, tags.trackGain, in: &items)
-                setFreeform(ReplayGainTags.peakName, tags.trackPeak, in: &items)
+            for (field, name, value) in tags.replayGainValues {
+                put(field, name, value)
             }
-            if !has(ReplayGainTags.soundCheckName) {
-                setFreeform(ReplayGainTags.soundCheckName, tags.soundCheck, in: &items)
-            }
+            put(.soundCheck, ReplayGainTags.soundCheckName, tags.soundCheck)
         }
+    }
+
+    private static func replayGainFields(in items: [ID3v2Frame]) -> ReplayGainFields {
+        let ids = Set(items.map(\.id))
+        var fields: ReplayGainFields = []
+        for (field, name) in ReplayGainTags.replayGainNames where ids.contains("----:" + name) {
+            fields.insert(field)
+        }
+        if ids.contains("----:" + ReplayGainTags.soundCheckName.uppercased()) { fields.insert(.soundCheck) }
+        return fields
     }
 
     static func readTrim(from url: URL) throws -> TrackTrim {

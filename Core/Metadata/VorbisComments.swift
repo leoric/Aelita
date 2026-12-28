@@ -193,14 +193,22 @@ enum VorbisComments {
 
     // MARK: - ReplayGain
 
-    static func applyReplayGain(_ tags: ReplayGainTags, to comments: inout [ID3v2Frame]) {
-        if value(of: ReplayGainTags.gainName, in: comments) == nil {
-            set(ReplayGainTags.gainName, tags.trackGain, in: &comments)
-            set(ReplayGainTags.peakName, tags.trackPeak, in: &comments)
+    static func replayGainFields(in comments: [ID3v2Frame]) -> ReplayGainFields {
+        var fields: ReplayGainFields = []
+        for (field, name) in ReplayGainTags.replayGainNames where value(of: name, in: comments) != nil {
+            fields.insert(field)
         }
-        let soundCheckName = ReplayGainTags.soundCheckName.uppercased()
-        if value(of: soundCheckName, in: comments) == nil {
-            set(soundCheckName, tags.soundCheck, in: &comments)
+        if value(of: ReplayGainTags.soundCheckName.uppercased(), in: comments) != nil { fields.insert(.soundCheck) }
+        return fields
+    }
+
+    static func applyReplayGain(_ tags: ReplayGainTags, to comments: inout [ID3v2Frame], overwrite: Bool = false) {
+        let kept: ReplayGainFields = overwrite ? [] : replayGainFields(in: comments)
+        for (field, name, value) in tags.replayGainValues where !kept.contains(field) {
+            set(name, value, in: &comments)
+        }
+        if !kept.contains(.soundCheck) {
+            set(ReplayGainTags.soundCheckName.uppercased(), tags.soundCheck, in: &comments)
         }
     }
 

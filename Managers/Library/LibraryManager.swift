@@ -58,6 +58,14 @@ class LibraryManager: ObservableObject {
     @Published var statisticsWriteStatus = ""
     /// Set when writing statistics finishes; the Library settings tab flashes its row.
     @Published var lastStatisticsWriteOutcome: LibraryRefreshOutcome?
+    /// True while `generateReplayGain(options:)` is working through the library.
+    @Published var isGeneratingReplayGain = false
+    /// Progress text shown meanwhile, such as "120 of 3400 tracks".
+    @Published var replayGainStatus = ""
+    /// Set when it finishes; the Library settings tab flashes its ReplayGain row.
+    @Published var lastReplayGainOutcome: LibraryRefreshOutcome?
+    /// The run started from Settings, kept so that it can be cancelled.
+    var replayGainTask: Task<Void, Never>?
     /// The tail of the queued tag edits, which are persisted one after another.
     internal var tagEditTail: Task<Void, Never>?
     @Published internal var cachedArtistEntities: [ArtistEntity] = []

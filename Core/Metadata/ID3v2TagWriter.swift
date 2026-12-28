@@ -133,34 +133,49 @@ enum ID3v2TagWriter {
         return TrackTrim(tags: tags)
     }
 
-    /// Writes the ReplayGain user text frames and the iTunNORM comment, where missing.
-    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL) throws {
+    static func readReplayGain(from url: URL) throws -> ReplayGainFields {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return replayGainFields(in: try readExistingTag(from: handle).frames)
+    }
+
+    /// Writes the ReplayGain user text frames and the iTunNORM comment, where missing
+    /// unless `overwrite`.
+    static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool = false) throws {
         if try hasOnlyID3v1(url) {
             throw TagWriteError.io("Adding an ID3v2 tag would hide the file's ID3v1 tag")
         }
 
         try modify(url, touching: []) { frames, version in
-            let hasGain = frames.contains {
-                $0.id == "TXXX" && userTextDescription($0.data)?.uppercased() == ReplayGainTags.gainName
+            let kept: ReplayGainFields = overwrite ? [] : replayGainFields(in: frames)
+            for (field, name, value) in tags.replayGainValues where !kept.contains(field) {
+                setUserText(name, value, in: &frames, version: version)
             }
-            if !hasGain {
-                setUserText(ReplayGainTags.gainName, tags.trackGain, in: &frames, version: version)
-                setUserText(ReplayGainTags.peakName, tags.trackPeak, in: &frames, version: version)
-            }
-
-            // Encoding, language, description, NUL, value. NULs and BOMs are skipped so
-            // that a UTF-16 description is recognised too.
-            let name = Array(ReplayGainTags.soundCheckName.utf8)
-            let hasSoundCheck = frames.contains { frame in
-                frame.id == "COMM" && frame.data.dropFirst(4)
-                    .filter { $0 != 0 && $0 != 0xFF && $0 != 0xFE }
-                    .starts(with: name)
-            }
-            if !hasSoundCheck {
+            if !kept.contains(.soundCheck) {
+                frames.removeAll { isSoundCheck($0) }
+                let name = Array(ReplayGainTags.soundCheckName.utf8)
                 let data = [0x00] + Array("eng".utf8) + name + [0x00] + Array(tags.soundCheck.utf8)
                 frames.append(ID3v2Frame(id: "COMM", flags: 0, data: data))
             }
         }
+    }
+
+    private static func replayGainFields(in frames: [ID3v2Frame]) -> ReplayGainFields {
+        let names = Set(frames.filter { $0.id == "TXXX" }.compactMap { userTextDescription($0.data)?.uppercased() })
+        var fields: ReplayGainFields = []
+        for (field, name) in ReplayGainTags.replayGainNames where names.contains(name) {
+            fields.insert(field)
+        }
+        if frames.contains(where: { isSoundCheck($0) }) { fields.insert(.soundCheck) }
+        return fields
+    }
+
+    /// A COMM frame is encoding, language, description, NUL, value. NULs and BOMs are
+    /// skipped so that a UTF-16 description is recognised too.
+    private static func isSoundCheck(_ frame: ID3v2Frame) -> Bool {
+        frame.id == "COMM" && frame.data.dropFirst(4)
+            .filter { $0 != 0 && $0 != 0xFF && $0 != 0xFE }
+            .starts(with: Array(ReplayGainTags.soundCheckName.utf8))
     }
 
     private static func isTrim(_ frame: ID3v2Frame) -> Bool {

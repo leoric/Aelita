@@ -13,7 +13,7 @@ extension LibraryManager {
     func importFromPetrichor() {
         // The menu item is always enabled, so turn down a second or ill-timed run here.
         guard !isImportingLibrary else { return }
-        guard !isScanning, !isConsolidating, !isWritingStatistics,
+        guard !isScanning, !isConsolidating, !isWritingStatistics, !isGeneratingReplayGain,
               !NotificationManager.shared.isActivityInProgress else {
             showImportAlert(
                 String(localized: "Library Is Busy"),

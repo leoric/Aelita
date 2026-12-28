@@ -7,6 +7,7 @@
 #include <math.h> /* You may have to define _USE_MATH_DEFINES if you use MSVC */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* This can be replaced by any BSD-like queue implementation. */
 #include <sys/queue.h>
@@ -207,45 +208,80 @@ static void interp_destroy(interpolator* interp) {
   free(interp);
 }
 
-static size_t
-interp_process(interpolator* interp, size_t frames, float* in, float* out) {
-  size_t frame = 0;
-  unsigned int chan = 0;
-  unsigned int f = 0;
-  unsigned int t = 0;
-  unsigned int out_stride = interp->channels * interp->factor;
-  float* outp = 0;
-  double acc = 0;
-  double c = 0;
+/* Aelita: rewritten for speed. The taps and coefficients are libebur128's; instead of
+ * writing the oversampled signal out, this raises `peak` to its highest magnitude.
+ *
+ * Audio is filtered in blocks, one tap at a time over the whole block, which the
+ * compiler can vectorize. A block too quiet to beat the peak found so far is not
+ * filtered at all, so `peak` alone no longer says how loud the latest call was. */
+#define INTERP_BLOCK 512
+#define INTERP_MAX_DELAY 32
 
-  for (frame = 0; frame < frames; frame++) {
-    for (chan = 0; chan < interp->channels; chan++) {
-      /* Add sample to delay buffer */
-      interp->z[chan][interp->zi] = *in++;
-      /* Apply coefficients */
-      outp = out + chan;
+static void interp_process(interpolator* interp, size_t frames, const float* in,
+                           const double* earlier, double* peak) {
+  float x[INTERP_MAX_DELAY + INTERP_BLOCK];
+  float acc[INTERP_BLOCK];
+  const size_t history = interp->delay - 1;
+  const size_t channels = interp->channels;
+  size_t start, chan, i;
+  unsigned int f, t;
+
+  /* The most a filtered sample can exceed the samples it is made from. */
+  double gain = 0.0;
+  for (f = 0; f < interp->factor; f++) {
+    double sum = 0.0;
+    for (t = 0; t < interp->filter[f].count; t++) {
+      sum += fabs(interp->filter[f].coeff[t]);
+    }
+    gain = EBUR128_MAX(gain, sum);
+  }
+  gain *= 1.0001; /* room for rounding */
+
+  for (start = 0; start < frames; start += INTERP_BLOCK) {
+    size_t left = frames - start;
+    size_t count = left < INTERP_BLOCK ? left : INTERP_BLOCK;
+    for (chan = 0; chan < channels; chan++) {
+      float loudest = 0.0f;
+      double floor_peak = EBUR128_MAX(earlier[chan], peak[chan]);
+
+      memcpy(x, interp->z[chan], history * sizeof(float));
+      for (i = 0; i < count; i++) {
+        x[history + i] = in[(start + i) * channels + chan];
+      }
+      memcpy(interp->z[chan], x + count, history * sizeof(float));
+
+      for (i = 0; i < history + count; i++) {
+        float value = fabsf(x[i]);
+        loudest = value > loudest ? value : loudest;
+      }
+      if ((double) loudest * gain <= floor_peak) {
+        continue;
+      }
+
       for (f = 0; f < interp->factor; f++) {
-        acc = 0.0;
+        unsigned int highest = 0;
+        float value;
+
+        memset(acc, 0, count * sizeof(float));
         for (t = 0; t < interp->filter[f].count; t++) {
-          int i = (int) interp->zi - (int) interp->filter[f].index[t];
-          if (i < 0) {
-            i += (int) interp->delay;
+          const float c = (float) interp->filter[f].coeff[t];
+          const float* src = x + history - interp->filter[f].index[t];
+          for (i = 0; i < count; i++) {
+            acc[i] += c * src[i];
           }
-          c = interp->filter[f].coeff[t];
-          acc += (double) interp->z[chan][i] * c;
         }
-        *outp = (float) acc;
-        outp += interp->channels;
+        /* Magnitudes compared as integers, which vectorizes; NaNs are ignored. */
+        for (i = 0; i < count; i++) {
+          unsigned int bits;
+          memcpy(&bits, &acc[i], sizeof bits);
+          bits &= 0x7fffffffu;
+          highest = (bits > highest && bits <= 0x7f800000u) ? bits : highest;
+        }
+        memcpy(&value, &highest, sizeof value);
+        peak[chan] = EBUR128_MAX(peak[chan], (double) value);
       }
     }
-    out += out_stride;
-    interp->zi++;
-    if (interp->zi == interp->delay) {
-      interp->zi = 0;
-    }
   }
-
-  return frames * interp->factor;
 }
 
 static int ebur128_init_filter(ebur128_state* st) {
@@ -580,22 +616,8 @@ void ebur128_destroy(ebur128_state** st) {
 }
 
 static void ebur128_check_true_peak(ebur128_state* st, size_t frames) {
-  size_t c, i, frames_out;
-
-  frames_out =
-      interp_process(st->d->interp, frames, st->d->resampler_buffer_input,
-                     st->d->resampler_buffer_output);
-
-  for (i = 0; i < frames_out; ++i) {
-    for (c = 0; c < st->channels; ++c) {
-      double val =
-          (double) st->d->resampler_buffer_output[i * st->channels + c];
-
-      if (EBUR128_MAX(val, -val) > st->d->prev_true_peak[c]) {
-        st->d->prev_true_peak[c] = EBUR128_MAX(val, -val);
-      }
-    }
-  }
+  interp_process(st->d->interp, frames, st->d->resampler_buffer_input,
+                 st->d->true_peak, st->d->prev_true_peak);
 }
 
 #if defined(__SSE2_MATH__) || defined(_M_X64) || _M_IX86_FP >= 2
