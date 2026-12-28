@@ -157,7 +157,7 @@ list these in Explr's `library.database_search`.
     - Writing statistics (ratings, favorites, play counts, last played date) into MP3, FLAC, M4A and Opus files.
       This is **on by default**; turn off **Write statistics to files while playing** in the Library settings to stop automatic writing.
     - Saving tag edits and track start and stop times into audio files.
-    - Consolidating the library, which moves and renames files according to your filename template, moves cover images
+    - Consolidating the library, which moves and renames files according to your filename template, moves cover and artist images
       along with them and removes folders left empty.
     - Deleting tracks, which moves their files to the Bin.
     - Exporting playlists (M3U, and TOML for smart playlist rules) and copying exported track files.

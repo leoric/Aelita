@@ -14,7 +14,7 @@
 //   ROOT   <folder id>  <path>               a library folder, once per folder at the start
 //   BEGIN  <batch number>  <batch name>      moves of this batch are about to start
 //   MOVE   <track id>  <folder id>  <from>  <to>   (folder id = library folder after the move)
-//   MOVEART <from> <to>                        cover image moved or renamed
+//   MOVEART <from> <to>                        cover or artist image moved or renamed
 //   COPYART <from> <to>                        cover image copied to another album folder
 //   RMART  <path>  <twin>                      cover image removed; <twin> has the same content
 //   COMMIT <batch number>                      files moved and database updated

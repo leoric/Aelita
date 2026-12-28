@@ -126,6 +126,63 @@ private final class ConsolidationSandbox {
 extension SharedState {
     @Suite("Consolidation")
     struct ConsolidationTests {
+        // MARK: - Artist images
+
+        @Test("artist images follow the artist's folder, and the old one goes")
+        @MainActor
+        func artistImagesFollow() async throws {
+            let box = try ConsolidationSandbox()
+            let id = try box.addTrack("old/Band/Disc/a.mp3", title: "One")
+            try box.library.libLinkTrack(id, toArtist: try box.library.libArtist("Band"))
+            try box.write("old/Band/artist.jpg", "photo")
+            try box.write("old/Band/Folder.png", "portrait")
+
+            await box.manager.consolidateLibrary()
+
+            #expect(box.content("Band/artist.jpg") == "photo")
+            #expect(box.content("Band/Folder.png") == "portrait")
+            #expect(!box.exists("Band/Album/artist.jpg"))
+            #expect(!box.exists("old"))
+        }
+
+        @Test("artist images are copied while the artist's old folder still holds audio")
+        @MainActor
+        func artistImagesShared() async throws {
+            let box = try ConsolidationSandbox()
+            let id = try box.addTrack("old/Band/Disc/a.mp3", title: "One")
+            try box.library.libLinkTrack(id, toArtist: try box.library.libArtist("Band"))
+            try box.write("old/Band/Other/not-in-library.mp3", "other")
+            try box.write("old/Band/artist.jpg", "photo")
+
+            await box.manager.consolidateLibrary()
+
+            #expect(box.content("old/Band/artist.jpg") == "photo")
+            #expect(box.content("Band/artist.jpg") == "photo")
+        }
+
+        @Test("of two different artist images the newer keeps the name", arguments: [true, false])
+        @MainActor
+        func artistImageCollision(incomingIsNewer: Bool) async throws {
+            let box = try ConsolidationSandbox()
+            let id = try box.addTrack("old/Band/Disc/a.mp3", title: "One")
+            try box.library.libLinkTrack(id, toArtist: try box.library.libArtist("Band"))
+            let older = Date(timeIntervalSince1970: 1_000_000)
+            let newer = Date(timeIntervalSince1970: 2_000_000)
+            for (path, content, date) in [
+                ("old/Band/artist.jpg", "incoming", incomingIsNewer ? newer : older),
+                ("Band/artist.jpg", "present", incomingIsNewer ? older : newer)
+            ] {
+                let image = try box.write(path, content)
+                try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: image.path)
+            }
+
+            await box.manager.consolidateLibrary()
+
+            #expect(box.content("Band/artist.jpg") == (incomingIsNewer ? "incoming" : "present"))
+            #expect(box.content("Band/artist_1.jpg") == (incomingIsNewer ? "present" : "incoming"))
+            #expect(!box.exists("old"))
+        }
+
         // MARK: - Moving
 
         @Test("files, their cover and their rows move together, and the emptied folder goes")

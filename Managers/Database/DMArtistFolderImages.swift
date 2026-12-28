@@ -30,7 +30,7 @@ extension DatabaseManager {
     }
 
     /// `artist.*` is preferred over `folder.*`. Album cover names such as `cover` don't count.
-    private static let artistImageNames = ["artist", "folder"]
+    static let artistImageNames = ["artist", "folder"]
 
     /// Sources a folder image may replace: nothing chosen yet, an automatic download, or an
     /// earlier folder image. Images the user picked, imported or deleted are left alone.
@@ -155,7 +155,7 @@ extension DatabaseManager {
 
     /// Case, accents and punctuation are ignored, as folder names can't hold some
     /// characters: "AC/DC" is often stored as "AC_DC".
-    private static func folderKey(_ name: String) -> String {
+    static func folderKey(_ name: String) -> String {
         let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         let key = folded.filter { $0.isLetter || $0.isNumber }
         return key.isEmpty ? folded : key
@@ -180,6 +180,51 @@ extension DatabaseManager {
             AudioFormat.supportedExtensions.contains($0.pathExtension.lowercased())
         }
         return DirectoryContents(artistImage: artistImage, hasAudio: hasAudio)
+    }
+
+    /// The names of each track's artists, for carrying their images along with the files.
+    func artistNames(forTrackIds ids: [Int64]) async throws -> [Int64: [String]] {
+        try await dbQueue.read { db in
+            var names: [Int64: [String]] = [:]
+            for start in stride(from: 0, to: ids.count, by: 500) {
+                let chunk = Array(ids[start..<min(start + 500, ids.count)])
+                let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT ta.track_id, a.name
+                    FROM track_artists ta
+                    JOIN artists a ON a.id = ta.artist_id
+                    WHERE ta.track_id IN (\(marks))
+                    """, arguments: StatementArguments(chunk))
+                for row in rows {
+                    names[row["track_id"], default: []].append(row["name"])
+                }
+            }
+            return names
+        }
+    }
+
+    /// Follows folder images that were moved. Without this a stored path into a removed folder
+    /// would look like a disconnected drive and never be updated again.
+    /// Call while the old folders still exist, so that symlinks in their paths resolve.
+    func relocateArtistFolderImages(_ paths: [String: String]) async throws {
+        func key(_ path: String) -> String {
+            let url = URL(fileURLWithPath: path)
+            return url.deletingLastPathComponent().resolvingSymlinksInPath()
+                .appendingPathComponent(url.lastPathComponent).path
+        }
+        let moved = Dictionary(paths.map { (key($0.key), $0.value) }) { first, _ in first }
+        guard !moved.isEmpty else { return }
+
+        try await dbQueue.write { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT id, image_url FROM artists WHERE image_source = 'folder' AND image_url IS NOT NULL
+                """)
+            for row in rows {
+                guard let new = moved[key(row["image_url"])] else { continue }
+                let id: Int64 = row["id"]
+                try db.execute(sql: "UPDATE artists SET image_url = ? WHERE id = ?", arguments: [new, id])
+            }
+        }
     }
 
     /// `date` is the image file's modification date, which tells a later pass whether it changed.

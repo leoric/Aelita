@@ -11,7 +11,7 @@
 //   3. empty folders are removed
 // A batch is written to the journal (see `ConsolidationJournal`), its files are moved, the cover
 // images go to every folder they went to, and then its database rows are updated in one
-// transaction. If
+// transaction. Artist images follow after the last batch (`LMConsolidationArtistImages`). If
 // the app stops in the middle, at most one batch is unfinished, and the journal tells
 // `recoverInterruptedConsolidation()` how to finish it the next time the library loads.
 //
@@ -66,8 +66,8 @@ extension LibraryManager {
         let moves: [PlannedMove]
     }
 
-    /// One change made to a cover image, kept so that it can be undone.
-    private enum ArtStep {
+    /// One change made to a cover or artist image, kept so that it can be undone.
+    enum ArtStep {
         case moved(from: URL, to: URL)
         case copied(from: URL, to: URL)
         /// `file` was deleted because `twin` has the same content.
@@ -188,6 +188,10 @@ extension LibraryManager {
             consolidationStatus = String(localized: "\(committed.count + failed) of \(totalMoves) files")
         }
 
+        // Also after an abort: the batches committed before it stay moved. Before the empty
+        // folders are removed, as an artist image may be all that is left in one.
+        await relocateArtistImages(after: committed, libraryFolders: Array(roots.values), journal: journal)
+
         if !aborted {
             let rootURLs = Array(roots.values)
             let moved = committed
@@ -209,6 +213,26 @@ extension LibraryManager {
             Logger.info("Consolidation finished: \(summary), log: \(journal.url.path)")
         }
         lastConsolidationOutcome = LibraryRefreshOutcome(hadErrors: aborted || failed > 0)
+    }
+
+    private func relocateArtistImages(
+        after moves: [PlannedMove], libraryFolders: [URL], journal: ConsolidationJournal
+    ) async {
+        guard !moves.isEmpty else { return }
+        do {
+            let names = try await databaseManager.artistNames(forTrackIds: moves.map(\.trackId))
+            let imageMoves = moves.map {
+                ArtistImageMove(
+                    source: $0.source, destination: $0.destination, root: $0.root, artists: names[$0.trackId] ?? []
+                )
+            }
+            let relocated = await Task.detached(priority: .userInitiated) {
+                Self.carryArtistImages(imageMoves, libraryFolders: libraryFolders, journal: journal)
+            }.value
+            try await databaseManager.relocateArtistFolderImages(relocated)
+        } catch {
+            Logger.error("Failed to carry artist images along: \(error)")
+        }
     }
 
     // MARK: - Preview
@@ -541,7 +565,8 @@ extension LibraryManager {
             // The originals go once no audio is left anywhere in the folder, subfolders
             // (scans, extra discs) included. A later batch may be the one that empties it.
             result.art += carryArt(
-                from: folder,
+                AlbumArtFormat.coverFilesAndBackups(in: folder),
+                as: .cover,
                 to: targets.map { URL(fileURLWithPath: $0) },
                 removingOriginals: !containsAudio(in: folder, extensions: audioExtensions),
                 journal: journal
@@ -550,23 +575,38 @@ extension LibraryManager {
         return result
     }
 
-    // MARK: - Cover images
+    // MARK: - Cover and artist images
 
-    /// Puts each cover image of `source` into every folder of `targets`. With `removingOriginals`
-    /// it is also taken out of `source`, but only once every target has it.
-    nonisolated private static func carryArt(
-        from source: URL, to targets: [URL], removingOriginals: Bool, journal: ConsolidationJournal
+    /// What sets one kind of image apart when two of them meet in a folder.
+    struct ArtKind: Sendable {
+        /// The images of this kind in a folder, renamed older ones included.
+        let files: @Sendable (URL) -> [URL]
+        let isBackup: @Sendable (URL) -> Bool
+        /// An older image is renamed to `<backupStem>_<N>`.
+        let backupStem: String
+
+        static let cover = ArtKind(
+            files: { AlbumArtFormat.coverFilesAndBackups(in: $0) },
+            isBackup: { AlbumArtFormat.isBackup($0) },
+            backupStem: "cover"
+        )
+    }
+
+    /// Puts each of `images` into every folder of `targets`. With `removingOriginals` it is
+    /// also taken out of its folder, but only once every target has it.
+    nonisolated static func carryArt(
+        _ images: [URL], as kind: ArtKind, to targets: [URL], removingOriginals: Bool, journal: ConsolidationJournal
     ) -> [ArtStep] {
         let fileManager = FileManager.default
         var steps: [ArtStep] = []
-        for cover in AlbumArtFormat.coverFilesAndBackups(in: source) {
+        for cover in images {
             var delivered = true
             var held: URL?
             for (index, target) in targets.enumerated() {
                 // The last target can take the file itself instead of a copy.
                 let move = removingOriginals && delivered && index == targets.count - 1
                 do {
-                    held = try placeArt(cover, in: target, move: move, steps: &steps, journal: journal)
+                    held = try placeArt(cover, as: kind, in: target, move: move, steps: &steps, journal: journal)
                 } catch {
                     Logger.error("Failed to put \(cover.path) into \(target.path): \(error)")
                     journal.note("FAILED \(cover.path): \(error.localizedDescription)")
@@ -583,21 +623,22 @@ extension LibraryManager {
     }
 
     /// Makes `folder` hold the image in `cover`. Of two different images with one name, the newer
-    /// keeps the name and the older becomes `cover_<N>`. An image already there isn't added again.
+    /// keeps the name and the older is renamed with a number. An image already there isn't added again.
     /// - Returns: The file in `folder` that has the image.
     nonisolated private static func placeArt(
-        _ cover: URL, in folder: URL, move: Bool, steps: inout [ArtStep], journal: ConsolidationJournal
+        _ cover: URL, as kind: ArtKind, in folder: URL, move: Bool,
+        steps: inout [ArtStep], journal: ConsolidationJournal
     ) throws -> URL {
         let fileManager = FileManager.default
         let name = cover.lastPathComponent
-        let existing = AlbumArtFormat.coverFilesAndBackups(in: folder)
+        let existing = kind.files(folder)
         let occupant = existing.first { $0.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame }
-        let isBackup = AlbumArtFormat.isBackup(cover)
+        let isBackup = kind.isBackup(cover)
         let takesName = !isBackup && occupant.map { modificationDate(cover) > modificationDate($0) } == true
 
         // An image that is about to take the name is only a duplicate of the one holding it.
         let twin = existing.first { file in
-            (file == occupant || (!takesName && (isBackup || AlbumArtFormat.isBackup(file))))
+            (file == occupant || (!takesName && (isBackup || kind.isBackup(file))))
                 && fileManager.contentsEqual(atPath: cover.path, andPath: file.path)
         }
         if let twin { return twin }
@@ -605,12 +646,12 @@ extension LibraryManager {
         var destination = folder.appendingPathComponent(name)
         if let occupant {
             if takesName {
-                let backup = freeBackupURL(in: folder, extension: occupant.pathExtension)
+                let backup = freeBackupURL(in: folder, stem: kind.backupStem, extension: occupant.pathExtension)
                 try fileManager.moveItem(at: occupant, to: backup)
                 journal.movedArt(from: occupant.path, to: backup.path)
                 steps.append(.moved(from: occupant, to: backup))
             } else {
-                destination = freeBackupURL(in: folder, extension: cover.pathExtension)
+                destination = freeBackupURL(in: folder, stem: kind.backupStem, extension: cover.pathExtension)
             }
         }
 
@@ -627,10 +668,10 @@ extension LibraryManager {
         return destination
     }
 
-    nonisolated private static func freeBackupURL(in folder: URL, extension fileExtension: String) -> URL {
+    nonisolated private static func freeBackupURL(in folder: URL, stem: String, extension fileExtension: String) -> URL {
         var number = 1
         while true {
-            let url = folder.appendingPathComponent("cover_\(number).\(fileExtension)")
+            let url = folder.appendingPathComponent("\(stem)_\(number).\(fileExtension)")
             if !FileManager.default.fileExists(atPath: url.path) { return url }
             number += 1
         }
