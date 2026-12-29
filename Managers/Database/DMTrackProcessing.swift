@@ -501,19 +501,18 @@ extension DatabaseManager {
         }
     }
 
+    /// The duplicate columns of one track row.
+    private struct DuplicateState: Equatable {
+        let isDuplicate: Bool?
+        let primaryTrackId: Int64?
+        let groupId: String?
+    }
+
     // MARK: - Duplicates Matching
     /// Detect and mark duplicate tracks in the library
     func detectAndMarkDuplicates() async {
         do {
             try await dbQueue.write { db in
-                // First, reset all duplicate flags using FullTrack
-                try FullTrack.updateAll(
-                    db,
-                    FullTrack.Columns.isDuplicate.set(to: false),
-                    FullTrack.Columns.primaryTrackId.set(to: nil),
-                    FullTrack.Columns.duplicateGroupId.set(to: nil)
-                )
-
                 // Get all tracks (use lightweight Track for efficiency)
                 let allTracks = try Track
                     .select(Track.lightweightSelection)
@@ -521,14 +520,25 @@ extension DatabaseManager {
 
                 // Group tracks by duplicate key
                 var duplicateGroups: [String: [Track]] = [:]
-
                 for track in allTracks {
-                    let key = track.duplicateKey
-                    if duplicateGroups[key] == nil {
-                        duplicateGroups[key] = []
-                    }
-                    duplicateGroups[key]?.append(track)
+                    duplicateGroups[track.duplicateKey, default: []].append(track)
                 }
+
+                // What is stored now, so that only rows that differ are written
+                var stored: [Int64: DuplicateState] = [:]
+                let rows = try Row.fetchCursor(db, sql: """
+                    SELECT id, is_duplicate, primary_track_id, duplicate_group_id FROM tracks
+                    """)
+                while let row = try rows.next() {
+                    stored[row["id"]] = DuplicateState(
+                        isDuplicate: row["is_duplicate"],
+                        primaryTrackId: row["primary_track_id"],
+                        groupId: row["duplicate_group_id"]
+                    )
+                }
+
+                var wanted: [Int64: DuplicateState] = [:]
+                var usedGroupIds: Set<String> = []
 
                 // Process each group that has duplicates
                 for (_, tracks) in duplicateGroups where tracks.count > 1 {
@@ -540,42 +550,43 @@ extension DatabaseManager {
                             .fetchOne(db)
                     }
 
-                    // Sort by quality score (highest first)
-                    let sortedTracks = fullTracks.sorted { $0.qualityScore > $1.qualityScore }
+                    // Highest quality first; the lower id wins a tie, so reruns agree
+                    let sortedTracks = fullTracks.sorted {
+                        ($0.qualityScore, $1.trackId ?? 0) > ($1.qualityScore, $0.trackId ?? 0)
+                    }
 
                     // The first track is the primary (highest quality)
-                    guard let primaryTrack = sortedTracks.first,
-                          let primaryId = primaryTrack.trackId else { continue }
+                    guard let primaryId = sortedTracks.first?.trackId else { continue }
 
-                    // Generate a unique group ID
-                    let groupId = UUID().uuidString
-
-                    // Update all tracks in the group
-                    for fullTrack in sortedTracks {
-                        guard let trackId = fullTrack.trackId else { continue }
-
-                        if trackId == primaryId {
-                            // This is the primary track
-                            try FullTrack
-                                .filter(FullTrack.Columns.trackId == trackId)
-                                .updateAll(
-                                    db,
-                                    FullTrack.Columns.isDuplicate.set(to: false),
-                                    FullTrack.Columns.primaryTrackId.set(to: nil),
-                                    FullTrack.Columns.duplicateGroupId.set(to: groupId)
-                                )
-                        } else {
-                            // This is a duplicate
-                            try FullTrack
-                                .filter(FullTrack.Columns.trackId == trackId)
-                                .updateAll(
-                                    db,
-                                    FullTrack.Columns.isDuplicate.set(to: true),
-                                    FullTrack.Columns.primaryTrackId.set(to: primaryId),
-                                    FullTrack.Columns.duplicateGroupId.set(to: groupId)
-                                )
-                        }
+                    // Keep the group's ID if it has one that no other group took
+                    var groupId = stored[primaryId]?.groupId ?? UUID().uuidString
+                    if !usedGroupIds.insert(groupId).inserted {
+                        groupId = UUID().uuidString
+                        usedGroupIds.insert(groupId)
                     }
+
+                    for trackId in sortedTracks.compactMap(\.trackId) {
+                        let isDuplicate = trackId != primaryId
+                        wanted[trackId] = DuplicateState(
+                            isDuplicate: isDuplicate,
+                            primaryTrackId: isDuplicate ? primaryId : nil,
+                            groupId: groupId
+                        )
+                    }
+                }
+
+                let unique = DuplicateState(isDuplicate: false, primaryTrackId: nil, groupId: nil)
+                for (trackId, current) in stored {
+                    let state = wanted[trackId] ?? unique
+                    guard state != current else { continue }
+                    try FullTrack
+                        .filter(FullTrack.Columns.trackId == trackId)
+                        .updateAll(
+                            db,
+                            FullTrack.Columns.isDuplicate.set(to: state.isDuplicate ?? false),
+                            FullTrack.Columns.primaryTrackId.set(to: state.primaryTrackId),
+                            FullTrack.Columns.duplicateGroupId.set(to: state.groupId)
+                        )
                 }
 
                 // Log results
