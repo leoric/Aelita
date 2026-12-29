@@ -85,21 +85,31 @@ extension PlaylistManager {
 
     /// Database side of `setRating`.
     func updateTrackRatings(_ rating: Int?, for tracks: [Track]) async {
+        var didChange = false
         for track in tracks {
-            await updateTrackRating(track: track, rating: rating)
+            if await writeTrackRating(track: track, rating: rating) { didChange = true }
         }
+        guard didChange else { return }
+
+        // Once for the whole batch: playlists filtering on rating may gain or lose tracks.
+        await refreshSmartPlaylists { $0.smartCriteria?.references(field: "rating") ?? false }
     }
 
     func updateTrackRating(track: Track, rating: Int?) async {
+        await updateTrackRatings(rating, for: [track])
+    }
+
+    /// Stores one track's rating and updates the copies of it. Returns whether it was stored.
+    private func writeTrackRating(track: Track, rating: Int?) async -> Bool {
         guard let trackId = track.trackId else {
             Logger.error("Cannot update rating - track has no database ID")
-            return
+            return false
         }
         if let rating, !(1...5).contains(rating) {
             Logger.error("Ignoring out-of-range rating: \(rating)")
-            return
+            return false
         }
-        guard let dbManager = libraryManager?.databaseManager else { return }
+        guard let dbManager = libraryManager?.databaseManager else { return false }
 
         let updatedTrack = track.withRating(rating)
 
@@ -117,19 +127,10 @@ extension PlaylistManager {
                 )
             }
 
-            updateSmartPlaylistCounts()
-
-            // Auto-updating smart playlists that filter on rating may gain or lose this track.
-            let ratingPlaylists = playlists.filter {
-                $0.type == .smart
-                    && ($0.smartCriteria?.autoUpdate ?? true)
-                    && ($0.smartCriteria?.references(field: "rating") ?? false)
-            }
-            for playlist in ratingPlaylists {
-                await loadSmartPlaylistTracks(playlist)
-            }
+            return true
         } catch {
             Logger.error("Failed to update rating: \(error)")
+            return false
         }
     }
 
@@ -195,25 +196,17 @@ extension PlaylistManager {
                     )
                 }
 
-                updateSmartPlaylistCounts()
-
-                // A play changes "play count" and "last played", so auto-updating smart
-                // playlists that filter or sort on either may gain or lose this track.
-                // Counts alone are not enough: a loaded playlist keeps showing its old rows.
-                let historyPlaylists = playlists.filter { playlist in
-                    guard playlist.type == .smart,
-                          let criteria = playlist.smartCriteria,
-                          criteria.autoUpdate else { return false }
+                // A play changes "play count" and "last played", so smart playlists that
+                // use either may gain or lose this track.
+                await refreshSmartPlaylists { playlist in
                     if !playlist.isUserEditable,
                        playlist.name == DefaultPlaylists.mostPlayed
                         || playlist.name == DefaultPlaylists.recentlyPlayed {
                         return true
                     }
+                    guard let criteria = playlist.smartCriteria else { return false }
                     return criteria.references(field: "playCount")
                         || criteria.references(field: "lastPlayedDate")
-                }
-                for playlist in historyPlaylists {
-                    await loadSmartPlaylistTracks(playlist)
                 }
             } catch {
                 Logger.error("Failed to update play count: \(error)")

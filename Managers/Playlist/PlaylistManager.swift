@@ -50,6 +50,10 @@ class PlaylistManager: ObservableObject {
     /// Mutated only on the main actor.
     internal var loadingSmartPlaylistIDs: Set<UUID> = []
 
+    /// Smart playlists whose tracks have been loaded, including ones that matched nothing.
+    /// Mutated only on the main actor.
+    internal var loadedSmartPlaylistIDs: Set<UUID> = []
+
     /// Smart playlists mid-rewrite, and how many rewrites have finished. Counted rather
     /// than a `Set` because two edits to one playlist overlap, and a set would let the
     /// first completion report quiescence while the second is still writing.

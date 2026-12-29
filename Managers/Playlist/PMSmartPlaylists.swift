@@ -193,9 +193,40 @@ extension PlaylistManager {
             if let index = self.playlists.firstIndex(where: { $0.id == playlist.id }) {
                 self.playlists[index].tracks = tracks
                 self.playlists[index].trackCount = tracks.count
+                self.loadedSmartPlaylistIDs.insert(playlist.id)
                 Logger.info("Loaded \(tracks.count) tracks for smart playlist '\(playlist.name)'")
             }
             self.loadingSmartPlaylistIDs.remove(playlist.id)
+        }
+    }
+
+    // MARK: - Track-Change Refresh
+
+    /// Brings the auto-updating smart playlists matching `isAffected` up to date after a
+    /// track's statistics change. Opened ones reload; the rest only get a new count.
+    @MainActor
+    func refreshSmartPlaylists(where isAffected: @Sendable (Playlist) -> Bool) async {
+        guard let dbManager = libraryManager?.databaseManager else { return }
+
+        let affected = playlists.filter {
+            $0.type == .smart && ($0.smartCriteria?.autoUpdate ?? true) && isAffected($0)
+        }
+        let isOpened: (Playlist) -> Bool = {
+            !$0.tracks.isEmpty || self.loadedSmartPlaylistIDs.contains($0.id)
+        }
+        let opened = affected.filter(isOpened)
+        let unopened = affected.filter { !isOpened($0) }
+
+        if !unopened.isEmpty {
+            let counts = await dbManager.getSmartPlaylistTrackCounts(unopened)
+            for (id, count) in counts {
+                if let index = playlists.firstIndex(where: { $0.id == id }) {
+                    playlists[index].trackCount = count
+                }
+            }
+        }
+        for playlist in opened {
+            await loadSmartPlaylistTracks(playlist)
         }
     }
 
