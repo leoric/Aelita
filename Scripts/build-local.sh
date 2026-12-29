@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Run from the repository root regardless of where the script is invoked
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source Scripts/adhoc-resign.sh
 
 # Like build-installer.sh, keep xcodebuild to itself unless asked: -quiet leaves
 # only warnings and errors.
@@ -54,26 +55,8 @@ xcodebuild archive \
 
 ditto "$ARCHIVE/Products/Applications/Aelita.app" "$BUILT_APP"
 
-# Re-sign ad-hoc from the inside out, like an ad-hoc release. Sparkle's helpers
-# only load from a consistently signed bundle.
-SPARKLE="$BUILT_APP/Contents/Frameworks/Sparkle.framework"
-if [[ -d "$SPARKLE" ]]; then
-  VERSION_DIR="$SPARKLE/Versions/B"
-  [[ -d "$VERSION_DIR" ]] || VERSION_DIR="$SPARKLE/Versions/Current"
-  for item in "$VERSION_DIR"/XPCServices/*.xpc "$VERSION_DIR/Updater.app" "$VERSION_DIR/Autoupdate"; do
-    if [[ -e "$item" ]]; then
-      codesign --force --sign - --preserve-metadata=entitlements "$item"
-    fi
-  done
-  codesign --force --sign - "$SPARKLE"
-fi
-for framework in "$BUILT_APP"/Contents/Frameworks/*.framework; do
-  if [[ -d "$framework" && "$framework" != "$SPARKLE" ]]; then
-    codesign --force --sign - "$framework"
-  fi
-done
-codesign --force --sign - --preserve-metadata=entitlements,identifier "$BUILT_APP"
-codesign --verify --deep --strict "$BUILT_APP"
+# Re-sign ad-hoc, like an ad-hoc release
+adhoc_resign "$BUILT_APP"
 
 if [[ "$INSTALL" == true ]]; then
   APP=/Applications/Aelita.app

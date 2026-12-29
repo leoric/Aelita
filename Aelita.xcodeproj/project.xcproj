@@ -70,10 +70,12 @@
         {
           "target": "Aelita",
           "exclusions": [
+            "adhoc-resign.sh",
             "build-installer.sh",
-            "integration-keys.py",
             "build-local.sh",
+            "dmg-background.swift",
             "generate-small-icons.py",
+            "integration-keys.py",
             "release.sh",
             "run-tests.sh",
           ],
