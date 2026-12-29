@@ -173,7 +173,7 @@ struct ConstantsTests {
 
     @Test("the displayed version starts with the app version")
     func displayVersion() {
-        #expect(About.displayVersion.hasPrefix(About.appVersion))
+        #expect(About.displayVersion.hasPrefix(AppInfo.version))
         #expect(About.bundleIdentifier.isEmpty == false)
     }
 }

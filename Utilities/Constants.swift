@@ -116,7 +116,6 @@ enum About {
     static let reportIssue = "\(appRepository)/issues/new/choose"
 
 
-    static let appVersion = "2.1.2"
     static let knownArtistsSampleFile = "known_artists_YYYYMMDD.txt"
     static var gitCommitHash: String? {
             Bundle.main.object(forInfoDictionaryKey: "GitCommitHash") as? String
@@ -124,9 +123,9 @@ enum About {
 
     static var displayVersion: String {
         if let hash = gitCommitHash, !hash.isEmpty {
-            return "\(appVersion) (\(hash))"
+            return "\(AppInfo.version) (\(hash))"
         }
-        return appVersion
+        return AppInfo.version
     }
 }
 

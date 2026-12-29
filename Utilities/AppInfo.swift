@@ -8,7 +8,7 @@ enum AppInfo {
     // MARK: - Version Information
 
     static var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? About.appVersion
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
     }
 
     static var build: String {

@@ -441,7 +441,7 @@ To publish a release, commit your work on `main` and run:
 Scripts/release.sh 2.1.2
 ```
 
-It sets the version in `Constants.swift`, picks the build number, commits, tags, builds the DMG, asks before publishing, creates the GitHub release and pushes `appcast.xml` to the
+It sets the version in the Xcode project, picks the build number, commits, tags, builds the DMG, asks before publishing, creates the GitHub release and pushes `appcast.xml` to the
 `gh-pages` branch (checked out in `../aelita-releases/`; set `AELITA_APPCAST_DIR` to change this). It needs
 `gh` (`brew install gh`, then `gh auth login`), `create-dmg`, and the private half of `SUPublicEDKey` in your
 login Keychain.

@@ -3,7 +3,7 @@
 #
 # Usage: Scripts/release.sh <version> [--yes] [--first-build=N]      e.g. Scripts/release.sh 2.1.3
 #
-# Sets the version (Constants.swift and the Xcode project) and commits it before tagging. The build number
+# Sets the version in the Xcode project and commits it before tagging. The build number
 # is the highest one in the feed plus the number of conventional commits since
 # the last release tag (at least 1). The feed is the only source; if it has no
 # builds yet, give the number with --first-build.
@@ -17,7 +17,6 @@ REPO="leoric/Aelita"
 FEED_URL="https://leoric.github.io/Aelita/appcast.xml"
 export AELITA_APPCAST_DIR="${AELITA_APPCAST_DIR:-../aelita-releases}"
 PAGES="$AELITA_APPCAST_DIR"
-CONSTANTS="Utilities/Constants.swift"
 PROJECT_FILE="Aelita.xcodeproj/project.xcproj"
 CONVENTIONAL='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]*\))?!?: '
 
@@ -55,7 +54,6 @@ if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
         || die "Tag $TAG exists on another commit"
 fi
 
-[ -f "$CONSTANTS" ] || die "$CONSTANTS not found"
 grep -q '"MARKETING_VERSION\[config=Release\]"' "$PROJECT_FILE" || die "No Release version in $PROJECT_FILE"
 
 # ---- gh-pages checkout that holds appcast.xml ----
@@ -112,7 +110,7 @@ cleanup() {
         # Undo the version bump, unless something was committed on top of it
         if [ -n "$BUMP_COMMIT" ] && [ "$(git rev-parse HEAD)" = "$BUMP_COMMIT" ]; then
             git reset -q HEAD~1
-            git checkout -q -- "$CONSTANTS" "$PROJECT_FILE"
+            git checkout -q -- "$PROJECT_FILE"
         fi
     fi
     rm -f "$SAVED_FEED"
@@ -120,8 +118,6 @@ cleanup() {
 trap cleanup EXIT
 
 # ---- Version bump ----
-read_constant() { sed -nE "s/.*static let $1 = \"([^\"]*)\".*/\1/p" "$CONSTANTS"; }
-
 # Highest build in the feed; Sparkle writes it as an element or an attribute
 published_build() {
     [ -f "$PAGES/appcast.xml" ] || { echo 0; return; }
@@ -155,17 +151,14 @@ was ever published in it, add --first-build=N (higher than any build you have sh
 
 bump_version() {
     local tmp
-    [ -n "$(read_constant appVersion)" ] || die "No appVersion in $CONSTANTS"
     tmp=$(mktemp)
-    sed -E "s/(static let appVersion = \")[^\"]*\"/\1$VERSION\"/" "$CONSTANTS" > "$tmp"
-    cat "$tmp" > "$CONSTANTS"   # keeps the file's permissions
     # Builds made directly in Xcode take their version from the project
     sed -E "s/(\"MARKETING_VERSION\[config=Release\]\": \")[^\"]*\"/\1$VERSION\"/" "$PROJECT_FILE" > "$tmp"
-    cat "$tmp" > "$PROJECT_FILE"
+    cat "$tmp" > "$PROJECT_FILE"   # keeps the file's permissions
     rm -f "$tmp"
 
-    git diff --quiet -- "$CONSTANTS" "$PROJECT_FILE" && return 0
-    git commit -q -m "chore(release): $TAG" -- "$CONSTANTS" "$PROJECT_FILE"
+    git diff --quiet -- "$PROJECT_FILE" && return 0
+    git commit -q -m "chore(release): $TAG" -- "$PROJECT_FILE"
     BUMP_COMMIT=$(git rev-parse HEAD)
 }
 
