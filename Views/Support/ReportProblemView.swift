@@ -16,6 +16,8 @@ struct ReportProblemView: View {
     @State private var phase: Phase = .editing
     @State private var showDiagnosticDetails = true
     @State private var diagnosticPreview = ""
+    @State private var logPreview: String?
+    @State private var showLog = false
     @State private var showSendFailure = false
 
     private enum Phase: Equatable {
@@ -146,7 +148,11 @@ struct ReportProblemView: View {
                 if diagnosticPreview.isEmpty {
                     diagnosticPreview = DiagnosticSnapshot.prettyJSON(phase: "report")
                 }
+                if logPreview == nil {
+                    logPreview = await loadLog()
+                }
             }
+            .sheet(isPresented: $showLog) { logSheet }
 
             Divider()
             footer
@@ -187,7 +193,7 @@ struct ReportProblemView: View {
             if showDiagnosticDetails {
                 VStack(alignment: .leading, spacing: 8) {
                     // swiftlint:disable:next line_length
-                    Text("App and macOS version, your Mac's hardware, library statistics, and your app settings. No file names, no account passwords, and no personal content. Only whether integrations are connected, never their credentials.")
+                    Text("App and macOS version, your Mac's hardware, library statistics, your music folder paths (with your user name hidden), and your app settings. No account passwords. Only whether integrations are connected, never their credentials.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -217,9 +223,30 @@ struct ReportProblemView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                    Text("The log can contain file and folder names. Your user name is hidden in paths.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button("View Log") { showLog = true }
+                        .disabled(logPreview?.isEmpty != false)
                 }
             }
         }
+    }
+
+    private var logSheet: some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            // A text editor, not `Text`: the log can be a megabyte long.
+            TextEditor(text: .constant(logPreview ?? ""))
+                .font(.caption.monospaced())
+
+            Button("Close") { showLog = false }
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(16)
+        .frame(width: 640, height: 480)
     }
 
     private var footer: some View {
@@ -302,6 +329,11 @@ struct ReportProblemView: View {
 
     // MARK: - Actions
 
+    /// Read off the main thread. Empty when there is no log.
+    private func loadLog() async -> String {
+        await Task.detached { ProblemReportManager.shared.recentLog() ?? "" }.value
+    }
+
     private func submit() {
         phase = .submitting
         showSendFailure = false
@@ -310,9 +342,18 @@ struct ReportProblemView: View {
         let diagnostics = draft.includeDiagnostics
             ? (diagnosticPreview.isEmpty ? DiagnosticSnapshot.prettyJSON(phase: "report") : diagnosticPreview)
             : nil
+        let includeLog = draft.includeDiagnostics
         Task {
             do {
-                let reportId = try await manager.submit(draft, diagnostics: diagnostics)
+                var log: String?
+                if includeLog {
+                    if let logPreview {
+                        log = logPreview
+                    } else {
+                        log = await loadLog()
+                    }
+                }
+                let reportId = try await manager.submit(draft, diagnostics: diagnostics, log: log)
                 phase = .sent(reportId: reportId)
             } catch {
                 // Stay on the form (input preserved); the alert suggests GitHub.

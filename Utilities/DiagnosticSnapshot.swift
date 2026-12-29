@@ -151,9 +151,9 @@ enum DiagnosticSnapshot {
         do {
             let data = try JSONSerialization.data(
                 withJSONObject: payload,
-                options: [.prettyPrinted, .sortedKeys]
+                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             )
-            return String(data: data, encoding: .utf8) ?? "{}"
+            return String(data: data, encoding: .utf8).map(ProblemReportManager.redactingUserNames) ?? "{}"
         } catch {
             return "{\"error\": \"failed to serialize diagnostic snapshot: \(error)\"}"
         }

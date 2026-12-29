@@ -119,9 +119,10 @@ final class ProblemReportManager {
 
     /// Submits the report and returns a client-generated `reportId` the user can
     /// quote when following up. `diagnostics` is the pre-serialized snapshot JSON
-    /// (gathered by the view on the main actor) or nil when the user opted out.
+    /// (gathered by the view on the main actor) and `log` the text from `recentLog()`,
+    /// so that what the user could view is what gets sent. Both are nil on opt-out.
     @discardableResult
-    func submit(_ draft: ProblemReportDraft, diagnostics: String?) async throws -> String {
+    func submit(_ draft: ProblemReportDraft, diagnostics: String?, log: String?) async throws -> String {
         guard let endpoint = reportEndpoint, let appKey, !appKey.isEmpty else {
             throw ProblemReportError.notConfigured
         }
@@ -151,13 +152,13 @@ final class ProblemReportManager {
         // log as a plain-text `attachment`.
         if let diagnostics, !diagnostics.isEmpty {
             field("metadata", diagnostics)
-            if let log = recentLogTail() {
-                body.append("--\(boundary)\r\n")
-                body.append("Content-Disposition: form-data; name=\"attachment\"; filename=\"aelita-log.txt\"\r\n")
-                body.append("Content-Type: text/plain; charset=utf-8\r\n\r\n")
-                body.append(log)
-                body.append("\r\n")
-            }
+        }
+        if let log, !log.isEmpty {
+            body.append("--\(boundary)\r\n")
+            body.append("Content-Disposition: form-data; name=\"attachment\"; filename=\"aelita-log.txt\"\r\n")
+            body.append("Content-Type: text/plain; charset=utf-8\r\n\r\n")
+            body.append(log)
+            body.append("\r\n")
         }
 
         body.append("--\(boundary)--\r\n")
@@ -202,25 +203,33 @@ final class ProblemReportManager {
         return reportId
     }
 
-    /// The tail of the current log file (capped) with the diagnostic-snapshot
-    /// blocks removed, since the snapshot is already sent as `metadata`. Reads a
-    /// copy; the log file on disk is left unchanged.
-    private func recentLogTail(maxBytes: Int = 1024 * 1024) -> Data? {
+    /// The tail of the current log file (capped), with user names hidden and the
+    /// diagnostic-snapshot blocks removed, since the snapshot is already sent as
+    /// `metadata`. Reads a copy; the log file on disk is left unchanged.
+    func recentLog(maxBytes: Int = 1024 * 1024) -> String? {
         guard let url = Logger.logFileURL,
               let raw = try? String(contentsOf: url, encoding: .utf8),
               !raw.isEmpty else {
             return nil
         }
-        let cleaned = stripDiagnosticBlocks(from: raw)
-        guard let data = cleaned.data(using: .utf8), !data.isEmpty else { return nil }
-        if data.count <= maxBytes { return data }
+        let cleaned = Self.redactingUserNames(in: stripDiagnosticBlocks(from: raw))
+        let data = Data(cleaned.utf8)
+        if data.count <= maxBytes { return cleaned.isEmpty ? nil : cleaned }
         // Start the tail at a line boundary so it doesn't begin mid-line or split
         // a UTF-8 sequence.
         let tail = data.suffix(maxBytes)
-        if let newline = tail.firstIndex(of: 0x0A) {
-            return Data(tail[tail.index(after: newline)...])
-        }
-        return Data(tail)
+        let start = tail.firstIndex(of: 0x0A).map { tail.index(after: $0) } ?? tail.startIndex
+        return String(decoding: tail[start...], as: UTF8.self)
+    }
+
+    /// Replaces the account name in every `/Users/<name>` path. `/Users/Shared` is
+    /// not an account, so it stays.
+    static func redactingUserNames(in text: String) -> String {
+        text.replacingOccurrences(
+            of: #"/Users/(?!Shared\b)[^/\s"':,)]+"#,
+            with: "/Users/<user>",
+            options: .regularExpression
+        )
     }
 
     /// Drops "DIAGNOSTIC SNAPSHOT" blocks (the header line plus the JSON body

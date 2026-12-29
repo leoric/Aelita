@@ -63,6 +63,14 @@ struct ProblemReportTests {
             """)
     }
 
+    @Test("account names are hidden in paths")
+    func redactsUserNames() {
+        let text = "Scan /Users/jane.doe/Music/a.mp3, file:///Users/bob/x and /Users/Shared/y: /Users/bob"
+        let expected = "Scan /Users/<user>/Music/a.mp3, file:///Users/<user>/x and /Users/Shared/y: /Users/<user>"
+
+        #expect(ProblemReportManager.redactingUserNames(in: text) == expected)
+    }
+
     @Test("a draft needs a summary, a description and a plausible email")
     func submittable() {
         #expect(manager.isSubmittable(draft()))
