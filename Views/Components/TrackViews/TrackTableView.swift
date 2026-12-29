@@ -48,6 +48,9 @@ struct TrackTableView: View {
     /// by the cell closures: mutating a row inside `sortedTracks` keeps its identity, so
     /// the Table doesn't redraw that row's cells on its own.
     @State private var trackRatings: [Int64: Int] = [:]
+    /// Statistics of tracks played since `tracks` was loaded, keyed by track ID and read by
+    /// the cell closures like `trackRatings`, so a play doesn't change a row's identity.
+    @State private var trackPlayStats: [Int64: (playCount: Int, lastPlayed: Date?)] = [:]
     @State private var sortGeneration = 0
     @State private var artistGroupingGeneration = 0
     @FocusState private var isTableFocused: Bool
@@ -326,6 +329,7 @@ struct TrackTableView: View {
                     sortedTracks = []
                     trackFavorites = [:]
                     trackRatings = [:]
+                    trackPlayStats = [:]
                     return
                 }
 
@@ -353,6 +357,7 @@ struct TrackTableView: View {
                         return (trackId, track.rating ?? 0)
                     }
                 )
+                trackPlayStats = [:]
             }
             .onChange(of: selection) { oldValue, newValue in
                 handleSelectionChange(from: oldValue, to: newValue)
@@ -597,7 +602,7 @@ struct TrackTableView: View {
 
                 // Last Played
                 TableColumn("Last Played", value: \.sortableLastPlayedDate) { track in
-                    Text(track.lastPlayedDate.map(formatLastPlayed) ?? "")
+                    Text(displayedLastPlayed(track).map(formatLastPlayed) ?? "")
                         .font(isCurrentTrack(track) ? Self.currentTrackFont : Self.trackFont)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -609,7 +614,7 @@ struct TrackTableView: View {
 
                 // Play Count
                 TableColumn("Plays", value: \.playCount) { track in
-                    Text(track.playCount > 0 ? String(track.playCount) : "")
+                    Text(displayedPlayCount(track) > 0 ? String(displayedPlayCount(track)) : "")
                         .font(isCurrentTrack(track) ? Self.currentTrackFont : Self.trackFont)
                         .foregroundColor(.secondary)
                         .monospacedDigit()
@@ -987,16 +992,14 @@ private extension TrackTableView {
               sortedTracks.contains(where: { $0.trackId == trackId }) else { return }
         let lastPlayed = notification.userInfo?["lastPlayed"] as? Date
 
-        // The Table only redraws a row whose identity changed (a tag edit swaps it the same
-        // way), so the patched copy gets a fresh id and the selection is carried over.
-        var identityMap: [UUID: UUID] = [:]
+        // Rows keep their identity: replacing it makes the Table remove and insert the row.
+        // The cells redraw because they read `trackPlayStats`.
+        trackPlayStats[trackId] = (playCount, lastPlayed)
         let patched = sortedTracks.map { track -> Track in
             guard track.trackId == trackId else { return track }
             var copy = track
-            copy.id = UUID()
             copy.playCount = playCount
             copy.lastPlayedDate = lastPlayed ?? track.lastPlayedDate
-            identityMap[track.id] = copy.id
             return copy
         }
 
@@ -1007,11 +1010,6 @@ private extension TrackTableView {
             sortedTracks = patched.sorted(using: sortOrder)
         } else {
             sortedTracks = patched
-        }
-        let carried = Set(selection.map { identityMap[$0] ?? $0 })
-        if carried != selection {
-            selectionChangeIsFromPlayback = true
-            selection = carried
         }
         rebuildArtistTrackSections()
     }
@@ -1251,6 +1249,14 @@ private extension TrackTableView {
     func isFavorite(_ track: Track) -> Bool {
         guard let trackId = track.trackId else { return track.isFavorite }
         return trackFavorites[trackId] ?? track.isFavorite
+    }
+
+    func displayedPlayCount(_ track: Track) -> Int {
+        track.trackId.flatMap { trackPlayStats[$0]?.playCount } ?? track.playCount
+    }
+
+    func displayedLastPlayed(_ track: Track) -> Date? {
+        track.trackId.flatMap { trackPlayStats[$0]?.lastPlayed } ?? track.lastPlayedDate
     }
 
     func displayedRating(_ track: Track) -> Int? {
