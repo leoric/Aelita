@@ -12,6 +12,10 @@ private struct NativeProgressConfiguration {
     let isPlaying: Bool
     let duration: Double
     let trim: TrackTrim
+    /// A local track is playing, so the position moves on between samples.
+    let isAdvancing: Bool
+    let isStalled: Bool
+    let rate: Double
 }
 
 /// The native bar, plus the trim tooltips. Those are SwiftUI `.help` areas laid over it,
@@ -105,7 +109,11 @@ private struct NativeProgressRepresentable: NSViewRepresentable {
             isBuffering: streamIsBuffering,
             isPlaying: streamIsLive,
             duration: playbackManager.currentTrack?.duration ?? 0,
-            trim: playbackManager.hasStation ? TrackTrim() : playbackManager.currentTrim
+            trim: playbackManager.hasStation ? TrackTrim() : playbackManager.currentTrim,
+            isAdvancing: !playbackManager.hasStation && playbackManager.isPlaying
+                && !playbackManager.isBuffering,
+            isStalled: playbackManager.isBuffering,
+            rate: Double(playbackManager.playbackRate)
         ))
     }
 }
@@ -132,7 +140,12 @@ final class NativePlayerProgressView: NSView {
     private var compactStreamIndicator = false
     private var duration: Double = 0
     private var trim = TrackTrim()
+    /// The last sampled position, and when it arrived.
     private var currentTime: Double = 0
+    private var sampledAt = CACurrentMediaTime()
+    private var isAdvancing = false
+    private var isStalled = false
+    private var rate: Double = 1
     private var isStream = false
     private var isBuffering = false
     private var isPlaying = false
@@ -151,7 +164,9 @@ final class NativePlayerProgressView: NSView {
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] time in
-                self?.setProgress(time, animated: true)
+                guard let self, !self.isDragging else { return }
+                self.take(sample: time)
+                self.redraw(animated: true)
             }
         displayOptionsSubscription = NSWorkspace.shared.notificationCenter
             .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
@@ -172,10 +187,21 @@ final class NativePlayerProgressView: NSView {
 
     fileprivate func configure(_ configuration: NativeProgressConfiguration) {
         let nextTrackID = playbackManager?.currentTrack?.id
+        let sample = playbackManager?.playbackProgressState.currentTime ?? 0
+        if nextTrackID != trackID {
+            take(sample: sample)
+        } else if rate != configuration.rate || isStalled != configuration.isStalled {
+            // Neither publishes a position, so carry on from where the fill is.
+            take(sample: displayedTime)
+        } else if isAdvancing != configuration.isAdvancing {
+            take(sample: sample)
+        }
+        isAdvancing = configuration.isAdvancing
+        isStalled = configuration.isStalled
+        rate = configuration.rate
         if nextTrackID != trackID {
             trackID = nextTrackID
             isDragging = false
-            currentTime = playbackManager?.playbackProgressState.currentTime ?? 0
         }
         accent = configuration.accent
         neutral = configuration.neutral
@@ -192,7 +218,7 @@ final class NativePlayerProgressView: NSView {
         updateLabelStyle()
         updateColors()
         updateLabels()
-        setProgress(currentTime, animated: false)
+        redraw(animated: false)
     }
 
     private func setup() {
@@ -224,7 +250,7 @@ final class NativePlayerProgressView: NSView {
         let sideWidth = sideSlotWidth
         elapsedLabel.frame = NSRect(x: 0, y: 0, width: sideWidth, height: bounds.height)
         trailingLabel.frame = NSRect(x: bounds.width - sideWidth, y: 0, width: sideWidth, height: bounds.height)
-        setProgress(currentTime, animated: false)
+        redraw(animated: false)
     }
 
     override func updateTrackingAreas() {
@@ -269,7 +295,8 @@ final class NativePlayerProgressView: NSView {
         guard isDragging else { return }
         updateProgress(at: convert(event.locationInWindow, from: nil).x)
         isDragging = false
-        updateThumbVisibility()
+        take(sample: currentTime)
+        redraw(animated: false)
         playbackManager?.seekTo(time: currentTime)
     }
 
@@ -323,17 +350,33 @@ final class NativePlayerProgressView: NSView {
         let frame = trackFrame
         guard frame.width > 0 else { return }
         let fraction = min(1, max(0, (x - frame.minX) / frame.width))
-        currentTime = seekable(fraction * HelperUtils.sanitizedDuration(duration))
-        setProgress(currentTime, animated: false)
+        take(sample: seekable(fraction * HelperUtils.sanitizedDuration(duration)))
+        redraw(animated: false)
     }
 
-    private func setProgress(_ time: Double, animated: Bool) {
-        if isDragging && animated { return }
+    private func take(sample time: Double) {
         currentTime = HelperUtils.sanitizedDuration(time)
+        sampledAt = CACurrentMediaTime()
+    }
+
+    private var isGliding: Bool {
+        isAdvancing && !isDragging && !isStream && duration > 0
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// Where the fill is now: the last sample, moved on by the time since it arrived.
+    private var displayedTime: Double {
+        guard isGliding else { return currentTime }
+        let elapsed = CACurrentMediaTime() - sampledAt
+        return max(currentTime, min(currentTime + elapsed * rate, playable.upperBound))
+    }
+
+    private func redraw(animated: Bool) {
         updateLabels()
 
         let frame = trackFrame
-        let fraction = duration > 0 ? min(1, max(0, currentTime / duration)) : 0
+        let shownTime = displayedTime
+        let fraction = duration > 0 ? min(1, max(0, shownTime / duration)) : 0
         // Where the trimmed parts begin and end along the bar.
         let startX: CGFloat = duration > 0 ? frame.width * playable.lowerBound / duration : 0
         let endX: CGFloat = duration > 0 ? frame.width * playable.upperBound / duration : frame.width
@@ -345,7 +388,8 @@ final class NativePlayerProgressView: NSView {
         let thumbSize = thumbSize
 
         CATransaction.begin()
-        CATransaction.setAnimationDuration(animated ? 0.2 : 0)
+        // While playing, `glide` does the animating.
+        CATransaction.setAnimationDuration(animated && !isGliding ? 0.2 : 0)
         trackLayer.frame = frame
         fillLayer.frame = CGRect(x: frame.minX + startX, y: frame.minY, width: fillWidth, height: frame.height)
         leadingTrimLayer.frame = CGRect(x: 0, y: 0, width: startX, height: frame.height)
@@ -371,9 +415,47 @@ final class NativePlayerProgressView: NSView {
         bufferingLayer.cornerRadius = frame.height / 2
         liveDotLayer.cornerRadius = dotSize / 2
         thumbLayer.cornerRadius = thumbSize / 2
+        glide(from: shownTime, trackFrame: frame)
         CATransaction.commit()
         updateStreamAnimations(bufferWidth: bufferWidth)
         updateThumbVisibility()
+    }
+
+    /// Lets Core Animation move the fill and thumb at playing speed to the end of the
+    /// playable part. Pause, seek, speed and track changes and each sample replace it.
+    private func glide(from time: Double, trackFrame frame: CGRect) {
+        for layer in [fillLayer, thumbLayer] {
+            layer.removeAnimation(forKey: "glidePosition")
+            layer.removeAnimation(forKey: "glideWidth")
+        }
+        guard isGliding, rate > 0, frame.width > 0 else { return }
+
+        let target = playable.upperBound
+        guard target > time else { return }
+
+        let distance = frame.width * (target - time) / duration
+        let seconds = (target - time) / rate
+        // About one step per pixel: a long track needs far fewer frames than a short one.
+        let pixelsPerSecond = frame.width * (window?.backingScaleFactor ?? 2) * rate / duration
+        let frameRate = Float(min(60, max(10, pixelsPerSecond)))
+
+        func move(_ layer: CALayer, _ keyPath: String, key: String, from: CGFloat, by delta: CGFloat) {
+            let animation = CABasicAnimation(keyPath: keyPath)
+            animation.fromValue = from
+            animation.toValue = from + delta
+            animation.duration = seconds
+            animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            animation.preferredFrameRateRange = CAFrameRateRange(
+                minimum: 8, maximum: frameRate, preferred: frameRate
+            )
+            layer.setValue(from + delta, forKeyPath: keyPath)
+            layer.add(animation, forKey: key)
+        }
+
+        // The fill grows to the right from a fixed left edge: its centre moves half as far.
+        move(fillLayer, "position.x", key: "glidePosition", from: fillLayer.position.x, by: distance / 2)
+        move(fillLayer, "bounds.size.width", key: "glideWidth", from: fillLayer.bounds.width, by: distance)
+        move(thumbLayer, "position.x", key: "glidePosition", from: thumbLayer.position.x, by: distance)
     }
 
     // MARK: - Appearance
@@ -495,8 +577,8 @@ final class NativePlayerProgressView: NSView {
     @discardableResult
     private func seekFromAccessibility(to time: Double) -> Bool {
         guard !isStream, duration > 0 else { return false }
-        currentTime = seekable(time)
-        setProgress(currentTime, animated: false)
+        take(sample: seekable(time))
+        redraw(animated: false)
         playbackManager?.seekTo(time: currentTime)
         return true
     }
