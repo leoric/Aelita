@@ -18,7 +18,11 @@ class PlaybackManager: NSObject, ObservableObject {
         AppCoordinator.shared?.scrobbleManager
     }
 
-    @Published var currentTrack: Track?
+    @Published var currentTrack: Track? {
+        didSet { announceAdvance() }
+    }
+    /// Compared by path: edits and reloads replace the `Track` of the song that is playing.
+    private var lastTrackPath: String?
     @Published var isPlaying: Bool = false {
         didSet {
             NotificationCenter.default.post(
@@ -38,6 +42,25 @@ class PlaybackManager: NSObject, ObservableObject {
             audioPlayer.volume = newValue
         }
     }
+    private func announceAdvance() {
+        guard let path = currentTrack?.url.path, path != lastTrackPath else { return }
+        lastTrackPath = path
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { Self.postAdvance() }
+            return
+        }
+        MainActor.assumeIsolated { Self.postAdvance() }
+    }
+
+    @MainActor
+    private static func postAdvance() {
+        // With "Selection follows playback" on, places in lists last only until here.
+        if UserDefaults.standard.bool(forKey: "selectionFollowsPlayback") {
+            TablePositionMemory.forgetAll()
+        }
+        NotificationCenter.default.post(name: .playbackAdvanced, object: nil)
+    }
+
     static let playbackRates: [Float] = [1, 1.25, 1.5, 2]
     private static let playbackRateKey = "playbackRate"
 

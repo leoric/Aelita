@@ -200,14 +200,24 @@ enum TablePositionMemory {
     static var scrollPositions: [UUID: ScrollPosition] = [:]
     /// Database ids of the selected tracks.
     static var selections: [UUID: Set<Int64>] = [:]
+
+    static func forgetAll() {
+        scrollPositions = [:]
+        selections = [:]
+    }
 }
 
 /// Records the scroll position of the playlist `Table` it is placed behind, and restores it
 /// when the table is created again.
+///
+/// When `advanceCount` goes up, a table on screen has its position recorded anew, and a
+/// hidden one (Home's tables stay alive) goes back to its head.
 struct TableScrollPositionKeeper: NSViewRepresentable {
     let playlistID: UUID?
     let rowCount: Int
     let shouldRestore: @MainActor () -> Bool
+    let isOnScreen: Bool
+    let advanceCount: Int
 
     func makeNSView(context: Context) -> NSView {
         PassthroughView()
@@ -216,7 +226,12 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         let coordinator = context.coordinator
         coordinator.rowCount = rowCount
-        guard playlistID != nil, rowCount > 0, !coordinator.hasStarted else { return }
+        coordinator.isOnScreen = isOnScreen
+        if coordinator.advanceCount != advanceCount {
+            coordinator.advanceCount = advanceCount
+            coordinator.playbackAdvanced()
+        }
+        guard rowCount > 0, !coordinator.hasStarted else { return }
         coordinator.hasStarted = true
         coordinator.start(from: view, shouldRestore: shouldRestore, attemptsLeft: 40)
     }
@@ -233,6 +248,8 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
     final class Coordinator: NSObject {
         let playlistID: UUID?
         var rowCount = 0
+        var isOnScreen = true
+        var advanceCount = 0
         var hasStarted = false
         private var userHasScrolled = false
         private weak var table: NSTableView?
@@ -245,7 +262,12 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
         func start(from helper: NSView, shouldRestore: @escaping @MainActor () -> Bool, attemptsLeft: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak helper] in
                 guard let self, let helper else { return }
-                guard let table = Self.table(behind: helper, rowCount: self.rowCount) else {
+                // Album headers are rows too, in the grouped lists that aren't playlists.
+                guard let table = Self.table(
+                    behind: helper,
+                    rowCount: self.rowCount,
+                    allowsMore: self.playlistID == nil
+                ) else {
                     if attemptsLeft > 0 {
                         self.start(from: helper, shouldRestore: shouldRestore, attemptsLeft: attemptsLeft - 1)
                     }
@@ -256,7 +278,6 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
                       let position = TablePositionMemory.scrollPositions[playlistID],
                       shouldRestore()
                 else {
-                    Logger.info("Playlist table: no position to restore")
                     self.record(table)
                     return
                 }
@@ -312,9 +333,21 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
             )
         }
 
+        func playbackAdvanced() {
+            guard isOnScreen else {
+                // Not while SwiftUI is updating views.
+                DispatchQueue.main.async { [weak self] in
+                    guard let table = self?.table else { return }
+                    Self.scroll(table, to: .init(row: 0, offset: 0))
+                }
+                return
+            }
+            didScroll()
+        }
+
         @objc
         private func didScroll() {
-            guard let playlistID, let table, table.window != nil,
+            guard isOnScreen, let playlistID, let table, table.window != nil,
                   let clip = table.enclosingScrollView?.contentView
             else { return }
 
@@ -342,7 +375,7 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
         /// The nearest table in the view hierarchy that overlaps the helper and has the
         /// expected rows. Home's views stay in the window while other tabs are shown, so
         /// overlap alone could pick a hidden table.
-        private static func table(behind helper: NSView, rowCount: Int) -> NSTableView? {
+        private static func table(behind helper: NSView, rowCount: Int, allowsMore: Bool) -> NSTableView? {
             guard helper.window != nil else { return nil }
             let helperRect = helper.convert(helper.bounds, to: nil)
 
@@ -350,7 +383,7 @@ struct TableScrollPositionKeeper: NSViewRepresentable {
             while let view = ancestor {
                 let match = TableScrollHelper.tableViews(in: view).first { table in
                     let container = table.enclosingScrollView ?? table
-                    return table.numberOfRows == rowCount
+                    return (table.numberOfRows == rowCount || (allowsMore && table.numberOfRows > rowCount))
                         && container.convert(container.bounds, to: nil).intersects(helperRect)
                 }
                 if let match { return match }

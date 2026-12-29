@@ -638,6 +638,9 @@ struct ContentView: View {
                 showPlayingTrackInOpenTrackInfo()
                 revealPlayingPlaylist()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .playbackAdvanced)) { _ in
+                followAdvanceInTrackInfo()
+            }
             .frame(height: 110)
             .background(.windowBackground)
             .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: -4)
@@ -790,6 +793,13 @@ struct ContentView: View {
         showTrackInfo(for: [current])
     }
 
+    /// With "Selection follows playback" on, an open Track Info panel moves to the new
+    /// track, also when no list on screen has it or there is no list at all.
+    private func followAdvanceInTrackInfo() {
+        guard selectionFollowsPlayback else { return }
+        showPlayingTrackInOpenTrackInfo()
+    }
+
     /// Opens the playlist the playing track was started from. Does nothing when playback
     /// didn't come from a playlist, or the track isn't in it (e.g. it was added to the queue).
     private func revealPlayingPlaylist() {
@@ -821,9 +831,12 @@ struct ContentView: View {
     }
 
     /// Keeps an open Track Info panel on the current selection, single or multiple.
-    private func handleSelectionChanged(_ tracks: [Track]) {
+    /// A restored selection is what Cmd+I opens, but it leaves an open panel as it is.
+    private func handleSelectionChanged(_ notification: Notification) {
+        let tracks = notification.userInfo?["tracks"] as? [Track] ?? []
+        let isRestore = notification.userInfo?["isRestore"] as? Bool ?? false
         selectedTracks = tracks
-        guard isTrackInfoOpen, !tracks.isEmpty else { return }
+        guard isTrackInfoOpen, !isRestore, !tracks.isEmpty else { return }
         showTrackInfo(for: tracks)
     }
 
@@ -932,14 +945,14 @@ extension View {
         selectedHomeSidebarItem: Binding<HomeSidebarItem?>,
         showTrackInfo: @escaping ([Track]) -> Void,
         toggleTrackInfo: @escaping () -> Void,
-        selectionChanged: @escaping ([Track]) -> Void
+        selectionChanged: @escaping (Notification) -> Void
     ) -> some View {
         self
             .onReceive(NotificationCenter.default.publisher(for: .toggleTrackInfo)) { _ in
                 toggleTrackInfo()
             }
             .onReceive(NotificationCenter.default.publisher(for: .trackSelectionChanged)) { notification in
-                selectionChanged(notification.userInfo?["tracks"] as? [Track] ?? [])
+                selectionChanged(notification)
             }
             .onReceive(NotificationCenter.default.publisher(for: .focusSearchField)) { _ in
                 shouldFocusSearch.wrappedValue.toggle()

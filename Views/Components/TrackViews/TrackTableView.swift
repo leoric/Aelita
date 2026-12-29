@@ -26,11 +26,15 @@ struct TrackTableView: View {
     @State private var sortedTracks: [Track] = []
     /// Set when this table was opened to show the playing track.
     @State private var revealsOnAppear = false
+    /// Times playback moved on while "Selection follows playback" was on.
+    @State private var advanceCount = 0
     @AppStorage("selectionFollowsPlayback")
     private var selectionFollowsPlayback = false
     /// Set around a programmatic selection change (following playback, or carrying the
     /// selection over to reloaded rows) so it doesn't steal keyboard focus.
     @State private var selectionChangeIsFromPlayback = false
+    /// Set when a remembered selection is put back, which is not the user selecting it.
+    @State private var selectionChangeIsRestore = false
     /// Set when `tracks` was reloaded while rows were selected, so the next `sortedTracks`
     /// update re-points the selection at the fresh rows. Keeps every other update free of it.
     @State private var needsSelectionCarryOver = false
@@ -238,10 +242,10 @@ struct TrackTableView: View {
                 handleTracksRemoved(notification)
             }
             .modifier(FollowPlaybackTriggers(
-                currentTrackID: playbackManager.currentTrack?.id,
                 isEnabled: selectionFollowsPlayback,
                 rowCount: sortedTracks.count,
                 follow: followPlayback,
+                advanced: handlePlaybackAdvanced,
                 rowsArrived: completePendingReveal
             ))
             .onReceive(NotificationCenter.default.publisher(for: .trackPlayCountUpdated)) { notification in
@@ -261,7 +265,9 @@ struct TrackTableView: View {
         TableScrollPositionKeeper(
             playlistID: playlistID,
             rowCount: sortedTracks.count,
-            shouldRestore: { !revealsOnAppear }
+            shouldRestore: { !revealsOnAppear },
+            isOnScreen: isInActiveTab,
+            advanceCount: advanceCount
         )
     }
 
@@ -726,12 +732,8 @@ struct TrackTableView: View {
             needsSelectionCarryOver = false
             carrySelectionOver(from: oldRows, to: newRows)
         }
-        // A playlist seen before comes back as it was left. "Selection follows playback"
-        // takes over again when the track changes.
-        if oldRows.isEmpty && hasRememberedPlace {
+        if oldRows.isEmpty {
             restoreSelection(in: newRows)
-        } else {
-            followInNewList(from: oldRows, to: newRows)
         }
         rebuildArtistTrackSections()
     }
@@ -1121,7 +1123,12 @@ private extension TrackTableView {
         guard oldValue != newValue else { return }
         let fromPlayback = selectionChangeIsFromPlayback
         selectionChangeIsFromPlayback = false
-        postSelectionChanged()
+        let isRestore = selectionChangeIsRestore
+        selectionChangeIsRestore = false
+        // A hidden table must not replace what the one on screen has selected.
+        if isInActiveTab {
+            postSelectionChanged(isRestore: isRestore)
+        }
         guard !newValue.isEmpty, !fromPlayback else { return }
         isTableFocused = true
     }
@@ -1156,34 +1163,29 @@ private extension TrackTableView {
         }
     }
 
-    private func postSelectionChanged() {
+    private func postSelectionChanged(isRestore: Bool) {
         let selected = sortedTracks.filter { selection.contains($0.id) }
         NotificationCenter.default.post(
             name: .trackSelectionChanged,
             object: nil,
-            userInfo: ["tracks": selected]
+            userInfo: ["tracks": selected, "isRestore": isRestore]
         )
         if let playlistID {
             TablePositionMemory.selections[playlistID] = Set(selected.compactMap(\.trackId))
         }
     }
 
-    /// Not when the table was opened to show the playing track.
-    private var hasRememberedPlace: Bool {
-        guard !revealsOnAppear, let playlistID else { return false }
-        return TablePositionMemory.scrollPositions[playlistID] != nil
-            || TablePositionMemory.selections[playlistID]?.isEmpty == false
-    }
-
     /// Selects again what was selected when this playlist was last on screen.
     private func restoreSelection(in rows: [Track]) {
-        guard selection.isEmpty,
+        // Not when the table was opened to show the playing track.
+        guard !revealsOnAppear, selection.isEmpty,
               let playlistID, let saved = TablePositionMemory.selections[playlistID]
         else { return }
 
         let restored = Set(rows.filter { $0.trackId.map(saved.contains) ?? false }.map(\.id))
         guard !restored.isEmpty else { return }
         selectionChangeIsFromPlayback = true
+        selectionChangeIsRestore = true
         selection = restored
     }
 
@@ -1205,16 +1207,22 @@ private extension TrackTableView {
         scrollToSelectionToken += 1
     }
 
-    /// "Selection follows playback" also applies to a list that has just appeared, not only
-    /// when the track changes. Edits to the list on screen leave the selection alone.
-    private func followInNewList(from oldRows: [Track], to newRows: [Track]) {
-        guard selectionFollowsPlayback,
-              !newRows.contains(where: { selection.contains($0.id) }),
-              Set(oldRows.map(\.id)).isDisjoint(with: newRows.map(\.id))
-        else { return }
-        // Let the table lay out first, so that it can be scrolled.
-        DispatchQueue.main.async {
+    /// With "Selection follows playback" on, the list on screen selects the new track, or
+    /// nothing if it doesn't have it. A hidden list drops its selection.
+    private func handlePlaybackAdvanced() {
+        guard selectionFollowsPlayback else { return }
+        advanceCount += 1
+        let match = isInActiveTab ? sortedTracks.first(where: { isCurrentTrack($0) }) : nil
+
+        if match != nil {
             followPlayback(once: false)
+        } else if !selection.isEmpty {
+            selectionChangeIsFromPlayback = true
+            selection = []
+        }
+        // Also when the selection was already on the new track.
+        if isInActiveTab, let playlistID {
+            TablePositionMemory.selections[playlistID] = Set([match?.trackId].compactMap { $0 })
         }
     }
 
@@ -1255,16 +1263,16 @@ private extension TrackTableView {
 
 /// Everything that makes a table select the playing track.
 private struct FollowPlaybackTriggers: ViewModifier {
-    let currentTrackID: UUID?
     let isEnabled: Bool
     let rowCount: Int
     let follow: (_ once: Bool) -> Void
+    let advanced: () -> Void
     let rowsArrived: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: currentTrackID) {
-                follow(false)
+            .onReceive(NotificationCenter.default.publisher(for: .playbackAdvanced)) { _ in
+                advanced()
             }
             .onChange(of: isEnabled) { _, enabled in
                 if enabled { follow(false) }

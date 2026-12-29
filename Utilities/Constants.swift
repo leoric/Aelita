@@ -366,6 +366,8 @@ extension Notification.Name {
     static let toggleTrackInfo = Notification.Name("ToggleTrackInfo")
     /// Run "Selection follows playback" once, without changing the setting.
     static let selectPlayingTrack = Notification.Name("SelectPlayingTrack")
+    /// Playback moved on to another track.
+    static let playbackAdvanced = Notification.Name("PlaybackAdvanced")
     /// Posted by the track table when its selection changes; `userInfo["tracks"]` is `[Track]`.
     static let trackSelectionChanged = Notification.Name("TrackSelectionChanged")
     /// Posted after a track's start or stop time was saved; `userInfo["trackId"]` is an `Int64`.
