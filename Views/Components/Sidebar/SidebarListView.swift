@@ -12,6 +12,8 @@ struct SidebarListView<Item: SidebarItem>: View {
     let leadingContent: ((Item) -> AnyView?)?
     /// Scrolls the list to this row when it changes.
     let scrollTargetID: UUID?
+    /// Whether the selected row is drawn as focused (see `SidebarItemRow`).
+    let isEmphasized: Bool
 
     // Header configuration
     let headerTitle: String?
@@ -44,7 +46,8 @@ struct SidebarListView<Item: SidebarItem>: View {
         reorderableFromIndex: Int? = nil,
         onReorder: (([Item]) -> Void)? = nil,
         leadingContent: ((Item) -> AnyView?)? = nil,
-        scrollTargetID: UUID? = nil
+        scrollTargetID: UUID? = nil,
+        isEmphasized: Bool = true
     ) {
         self.items = items
         self._selectedItem = selectedItem
@@ -60,6 +63,7 @@ struct SidebarListView<Item: SidebarItem>: View {
         self.onReorder = onReorder
         self.leadingContent = leadingContent
         self.scrollTargetID = scrollTargetID
+        self.isEmphasized = isEmphasized
     }
 
     var body: some View {
@@ -120,7 +124,8 @@ struct SidebarListView<Item: SidebarItem>: View {
                             onHover: { isHovered in
                                 hoveredItemID = isHovered ? item.id : nil
                             },
-                            leadingContent: leadingContent
+                            leadingContent: leadingContent,
+                            isEmphasized: isEmphasized
                         )
                         .overlay(alignment: .top) {
                             if dropTargetItemID == item.id && draggedItemID != item.id && isDraggable {

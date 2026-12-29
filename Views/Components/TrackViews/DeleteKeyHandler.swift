@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+    /// False inside a tab that stays in the hierarchy while another tab is shown (Home).
+    /// Opacity-hidden views still receive key presses and notifications, so they check this.
+    @Entry var isInActiveTab = true
+}
+
 /// Calls `action` when ⌫ or Forward Delete (fn+⌫) is pressed in a focused track list,
 /// passing whether ⌘ was held. Place it as the list's `.background`.
 ///
@@ -17,6 +23,7 @@ struct DeleteKeyHandler: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MonitorView, context: Context) {
+        view.isActive = context.environment.isInActiveTab
         view.isFocused = isFocused
         view.action = action
     }
@@ -26,6 +33,7 @@ struct DeleteKeyHandler: NSViewRepresentable {
     }
 
     final class MonitorView: NSView {
+        var isActive = true
         var isFocused: Bool?
         var action: ((Bool) -> Void)?
         private var monitor: Any?
@@ -53,14 +61,16 @@ struct DeleteKeyHandler: NSViewRepresentable {
         private func shouldHandle(_ event: NSEvent) -> Bool {
             let deleteKeyCode: UInt16 = 51
             let forwardDeleteKeyCode: UInt16 = 117
-            guard event.keyCode == deleteKeyCode || event.keyCode == forwardDeleteKeyCode,
+            guard isActive,
+                  event.keyCode == deleteKeyCode || event.keyCode == forwardDeleteKeyCode,
                   event.modifierFlags.intersection([.option, .control, .shift]).isEmpty,
                   let window, event.window === window, window.isKeyWindow,
                   window.attachedSheet == nil,
                   !isHiddenOrHasHiddenAncestor,
                   !(window.firstResponder is NSTextView) else { return false }
 
-            if let isFocused { return isFocused }
+            // A table that has taken over wins over a focus flag that has not caught up yet.
+            if let isFocused { return isFocused && !(window.firstResponder is NSTableView) }
 
             // The focused view must be a table occupying this view's area.
             var candidate = window.firstResponder as? NSView

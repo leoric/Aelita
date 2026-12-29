@@ -19,12 +19,15 @@ struct TrackTableView: View {
     
     @EnvironmentObject var playbackManager: PlaybackManager
     @EnvironmentObject var playlistManager: PlaylistManager
+    @Environment(\.isInActiveTab)
+    private var isInActiveTab
     
     @State private var selection: Set<Track.ID> = []
     @State private var sortedTracks: [Track] = []
     @AppStorage("selectionFollowsPlayback")
     private var selectionFollowsPlayback = false
-    /// Set around a programmatic selection change so it doesn't steal keyboard focus.
+    /// Set around a programmatic selection change (following playback, or carrying the
+    /// selection over to reloaded rows) so it doesn't steal keyboard focus.
     @State private var selectionChangeIsFromPlayback = false
     /// Set when `tracks` was reloaded while rows were selected, so the next `sortedTracks`
     /// update re-points the selection at the fresh rows. Keeps every other update free of it.
@@ -373,7 +376,7 @@ struct TrackTableView: View {
                 handleTracksReplaced(notification)
             }
             .onReceive(NotificationCenter.default.publisher(for: .createPlaylistFromSelection)) { _ in
-                if !selection.isEmpty {
+                if isInActiveTab, !selection.isEmpty {
                     let selectedTracks = displayedTracks.filter { selection.contains($0.id) }
                     if !selectedTracks.isEmpty {
                         playlistManager.showCreatePlaylistModal(with: selectedTracks)
@@ -877,6 +880,7 @@ private extension TrackTableView {
 
         let carried = Set(selection.map { identityMap[$0] ?? $0 })
         if carried != selection {
+            selectionChangeIsFromPlayback = true
             selection = carried
         }
     }
@@ -885,7 +889,7 @@ private extension TrackTableView {
     /// delete it from the library.
     func handleDelete(isCommandPressed: Bool) {
         let selected = displayedTracks.filter { selection.contains($0.id) }
-        guard !selected.isEmpty else { return }
+        guard isInActiveTab, !selected.isEmpty else { return }
 
         if !isCommandPressed,
            let playlist = playlistManager.playlists.first(where: { $0.id == playlistID }),
@@ -903,7 +907,10 @@ private extension TrackTableView {
         // Invalidates a background sort still holding the old rows.
         sortGeneration += 1
         sortedTracks.removeAll { removedRows.contains($0.id) }
-        selection.subtract(removedRows)
+        if !selection.isDisjoint(with: removedRows) {
+            selectionChangeIsFromPlayback = true
+            selection.subtract(removedRows)
+        }
         rebuildArtistTrackSections()
     }
 
@@ -938,6 +945,7 @@ private extension TrackTableView {
         }
         let carried = Set(selection.map { identityMap[$0] ?? $0 })
         if carried != selection {
+            selectionChangeIsFromPlayback = true
             selection = carried
         }
         rebuildArtistTrackSections()
@@ -1080,6 +1088,7 @@ private extension TrackTableView {
             }
         }
         if carried != selection {
+            selectionChangeIsFromPlayback = true
             selection = carried
         }
     }

@@ -99,6 +99,14 @@ struct HomeView: View {
                         .zIndex(1)
                 }
         }
+        .environment(\.isInActiveTab, isActiveTab)
+        .onChange(of: isActiveTab) { _, isActive in
+            // A hidden table would keep the keyboard (Return, arrows, Edit > Delete).
+            // Only tables are unfocused, so typing in the search field is not interrupted.
+            if !isActive, let window = NSApp.keyWindow, window.firstResponder is NSTableView {
+                window.makeFirstResponder(nil)
+            }
+        }
         .onChange(of: selectedSidebarItem) { _, newItem in
                 homeDetail = nil
                 detailRoleCarrier = nil

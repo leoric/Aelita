@@ -10,12 +10,24 @@ struct PlaylistSidebarView: View {
     @State private var selectedSidebarItem: PlaylistSidebarItem?
     @State private var playlistToDelete: Playlist?
     @State private var showingDeleteConfirmation = false
+    @FocusState private var isListFocused: Bool
+    @Environment(\.controlActiveState)
+    private var controlActiveState
     @AppStorage("internetRadioEnabled")
     private var internetRadioEnabled = true
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             playlistsList
+                // Clicking a playlist gives the list the keyboard, so that the delete
+                // keys act on the playlist and not on a track list.
+                .focusable()
+                .focused($isListFocused)
+                .focusEffectDisabled()
+                .background(DeleteKeyHandler(isFocused: isListFocused) { _ in
+                    requestDeletionOfSelectedPlaylist()
+                })
+                .onDeleteCommand { requestDeletionOfSelectedPlaylist() }
 
             sidebarButtons
         }
@@ -58,6 +70,19 @@ struct PlaylistSidebarView: View {
         if let playlist = selectedPlaylist {
             selectedSidebarItem = PlaylistSidebarItem(playlist: playlist)
         }
+    }
+
+    // MARK: - Delete Playlist
+
+    /// Does nothing for the built-in playlists, which have no Delete in their menu either.
+    private func requestDeletionOfSelectedPlaylist() {
+        guard let playlist = selectedPlaylist, playlist.isUserEditable else { return }
+        confirmDeletion(of: playlist)
+    }
+
+    private func confirmDeletion(of playlist: Playlist) {
+        playlistToDelete = playlist
+        showingDeleteConfirmation = true
     }
 
     // MARK: - Sidebar Buttons
@@ -129,6 +154,7 @@ struct PlaylistSidebarView: View {
                     playlistManager.reloadPlaylistTracks(id: item.playlist.id)
                 }
                 selectedPlaylist = item.playlist
+                isListFocused = true
             },
             contextMenuItems: { item in
                 playlistMenuItems(for: item)
@@ -136,6 +162,7 @@ struct PlaylistSidebarView: View {
             showIcon: true,
             iconColor: .secondary,
             showCount: false,
+            isEmphasized: isListFocused && controlActiveState == .key,
             reorderableFromIndex: nonEditableCount,
             // swiftlint:disable:next trailing_closure
             onReorder: { reorderedItems in
@@ -172,8 +199,7 @@ struct PlaylistSidebarView: View {
     /// sidebar via `PlaylistMenuBuilder`.
     func playlistMenuItems(for item: PlaylistSidebarItem) -> [ContextMenuItem] {
         PlaylistMenuBuilder.items(for: item.playlist, playlistManager: playlistManager) {
-            playlistToDelete = item.playlist
-            showingDeleteConfirmation = true
+            confirmDeletion(of: item.playlist)
         }
     }
 }

@@ -12,6 +12,8 @@ struct SidebarView<Item: SidebarItem>: View {
     var leadingContent: ((Item) -> AnyView?)?
     /// Scrolls the list to this row when it changes.
     var scrollTargetID: UUID?
+    /// Whether the selected row is drawn as focused (see `SidebarItemRow`).
+    var isEmphasized = true
 
     // Header configuration
     let headerTitle: String?
@@ -37,6 +39,7 @@ struct SidebarView<Item: SidebarItem>: View {
         iconColor: Color = .secondary,
         showCount: Bool = false,
         trailingContent: ((Item) -> AnyView)? = nil,
+        isEmphasized: Bool = true,
         reorderableFromIndex: Int? = nil,
         onReorder: (([Item]) -> Void)? = nil
     ) {
@@ -50,6 +53,7 @@ struct SidebarView<Item: SidebarItem>: View {
         self.iconColor = iconColor
         self.showCount = showCount
         self.trailingContent = trailingContent
+        self.isEmphasized = isEmphasized
         self.reorderableFromIndex = reorderableFromIndex
         self.onReorder = onReorder
     }
@@ -69,7 +73,8 @@ struct SidebarView<Item: SidebarItem>: View {
             reorderableFromIndex: reorderableFromIndex,
             onReorder: onReorder,
             leadingContent: leadingContent,
-            scrollTargetID: scrollTargetID
+            scrollTargetID: scrollTargetID,
+            isEmphasized: isEmphasized
         )
     }
 }

@@ -14,6 +14,9 @@ struct SidebarItemRow<Item: SidebarItem>: View {
     let onHover: (Bool) -> Void
     /// Replaces the icon when it returns a view.
     let leadingContent: ((Item) -> AnyView?)?
+    /// False when the list is selected in but does not have the keyboard: the selected
+    /// row is then gray instead of the accent color.
+    let isEmphasized: Bool
 
     init(
         item: Item,
@@ -25,7 +28,8 @@ struct SidebarItemRow<Item: SidebarItem>: View {
         trailingContent: ((Item) -> AnyView)? = nil,
         onTap: @escaping () -> Void,
         onHover: @escaping (Bool) -> Void,
-        leadingContent: ((Item) -> AnyView?)? = nil
+        leadingContent: ((Item) -> AnyView?)? = nil,
+        isEmphasized: Bool = true
     ) {
         self.item = item
         self.isSelected = isSelected
@@ -37,7 +41,11 @@ struct SidebarItemRow<Item: SidebarItem>: View {
         self.onTap = onTap
         self.onHover = onHover
         self.leadingContent = leadingContent
+        self.isEmphasized = isEmphasized
     }
+
+    /// Selected in a list with the keyboard: drawn in white on the accent color.
+    private var isHighlighted: Bool { isSelected && isEmphasized }
 
     @State private var isTitleTruncated = false
     @State private var isSubtitleTruncated = false
@@ -83,7 +91,7 @@ struct SidebarItemRow<Item: SidebarItem>: View {
                     Image(systemName: icon)
                 }
             }
-            .foregroundColor(isSelected ? .white : iconColor)
+            .foregroundColor(isHighlighted ? .white : iconColor)
             .font(.system(size: 16))
             .frame(width: 16, height: 16)
         }
@@ -125,7 +133,7 @@ struct SidebarItemRow<Item: SidebarItem>: View {
             .font(.system(size: 13, weight: isSelected ? .medium : .regular))
             .italic(isUnknownItem)
             .lineLimit(1)
-            .foregroundColor(isSelected ? .white : .primary)
+            .foregroundColor(isHighlighted ? .white : .primary)
             .help(isTitleTruncated ? displayTitle : "")
             .background(truncationDetector(for: displayTitle, isTruncated: $isTitleTruncated))
     }
@@ -149,7 +157,7 @@ struct SidebarItemRow<Item: SidebarItem>: View {
     private func subtitleView(subtitle: String) -> some View {
         Text(subtitle)
             .font(.system(size: 11))
-            .foregroundColor(isSelected ? .white.opacity(0.8) : .secondary)
+            .foregroundColor(isHighlighted ? .white.opacity(0.8) : .secondary)
             .lineLimit(1)
             .help(isSubtitleTruncated ? subtitle : "")
             .background(truncationDetector(for: subtitle, isTruncated: $isSubtitleTruncated, fontSize: 11))
@@ -199,8 +207,10 @@ struct SidebarItemRow<Item: SidebarItem>: View {
     }
 
     private var backgroundColor: Color {
-        if isSelected {
+        if isHighlighted {
             return Color.accentColor
+        } else if isSelected {
+            return Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
         } else if isHovered {
             return Color.accentColor.opacity(0.1)
         } else {

@@ -10,6 +10,8 @@ struct StationTableView: View {
     let onDeleteCommand: ([RadioStation]) -> Void
 
     @EnvironmentObject var playbackManager: PlaybackManager
+    @Environment(\.isInActiveTab)
+    private var isInActiveTab
 
     @AppStorage("trackTableRowSize")
     private var rowSize: TableRowSize = .expanded
@@ -56,7 +58,7 @@ struct StationTableView: View {
             }
             .onDeleteCommand {
                 let selected = sortedStations.filter { selection.contains($0.id) }
-                guard !selected.isEmpty else { return }
+                guard isInActiveTab, !selected.isEmpty else { return }
                 onDeleteCommand(selected)
             }
             .onAppear {
