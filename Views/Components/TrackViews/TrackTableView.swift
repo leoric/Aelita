@@ -24,6 +24,8 @@ struct TrackTableView: View {
     
     @State private var selection: Set<Track.ID> = []
     @State private var sortedTracks: [Track] = []
+    /// Set when this table was opened to show the playing track.
+    @State private var revealsOnAppear = false
     @AppStorage("selectionFollowsPlayback")
     private var selectionFollowsPlayback = false
     /// Set around a programmatic selection change (following playback, or carrying the
@@ -34,6 +36,8 @@ struct TrackTableView: View {
     @State private var needsSelectionCarryOver = false
     /// Bumped to scroll the selected row into view (see `TableScrollHelper`).
     @State private var scrollToSelectionToken = 0
+    /// Off after a re-sort: redrawing the rows for every frame of a scroll is costly.
+    @State private var animatesScrollToSelection = true
     @State private var artistTrackSections: [ArtistTrackSection] = []
     @State private var trackFavorites: [Int64: Bool] = [:]
     /// Ratings keyed by track ID (0 = unrated). Like `trackFavorites`, this is read directly
@@ -218,7 +222,15 @@ struct TrackTableView: View {
         // The long modifier chain lives in `trackTable`; the selection-follow modifiers are
         // kept out of it because one more modifier there exceeds the type checker's limits.
         trackTable
-            .background(TableScrollHelper(trigger: scrollToSelectionToken))
+            .background(TableScrollHelper(
+                trigger: scrollToSelectionToken,
+                isAnimated: animatesScrollToSelection
+            ))
+            .background(FixedRowHeightHelper(
+                isEnabled: effectiveGrouping == .none && sortedTracks.count > Self.largeListThreshold,
+                layoutHeight: effectiveRowHeight
+            ))
+            .background(positionKeeper)
             // Edit > Delete. The keys themselves are taken by the handler below.
             .onDeleteCommand { handleDelete(isCommandPressed: false) }
             .background(DeleteKeyHandler(action: handleDelete))
@@ -245,7 +257,16 @@ struct TrackTableView: View {
             }
     }
 
-    private var trackTable: some View {
+    private var positionKeeper: TableScrollPositionKeeper {
+        TableScrollPositionKeeper(
+            playlistID: playlistID,
+            rowCount: sortedTracks.count,
+            shouldRestore: { !revealsOnAppear }
+        )
+    }
+
+    // The table's modifiers are split in two, or the type checker gives up on the chain.
+    private var observedTable: some View {
         tableView
             .focused($isTableFocused)
             .contextMenu(forSelectionType: Track.ID.self) { selectedIDs in
@@ -279,7 +300,7 @@ struct TrackTableView: View {
                         PlaylistSortManager.shared.setSortOrder(newValue, for: playlistID)
                     }
 
-                    performBackgroundSort(with: newValue)
+                    performBackgroundSort(with: newValue, followsSelection: true)
 
                     if usesGlobalSortOrder {
                         saveSortOrderToUserDefaults(newValue, key: "trackTableSortOrder")
@@ -331,12 +352,7 @@ struct TrackTableView: View {
                 handleSelectionChange(from: oldValue, to: newValue)
             }
             .onChange(of: sortedTracks) { oldRows, newRows in
-                if needsSelectionCarryOver {
-                    needsSelectionCarryOver = false
-                    carrySelectionOver(from: oldRows, to: newRows)
-                }
-                followInNewList(from: oldRows, to: newRows)
-                rebuildArtistTrackSections()
+                handleRowsChange(from: oldRows, to: newRows)
             }
             .onChange(of: fallbackSortOrder) {
                 rebuildArtistTrackSections()
@@ -347,11 +363,11 @@ struct TrackTableView: View {
             .onChange(of: artistAlbumGroupsAscending) {
                 rebuildArtistTrackSections()
             }
-            .onAppear {
-                initializeSortedTracks()
-                rebuildArtistTrackSections()
-                hasInitializedCustomization = true
-            }
+            .onAppear(perform: handleAppear)
+    }
+
+    private var trackTable: some View {
+        observedTable
             .onReceive(NotificationCenter.default.publisher(for: .playEntityTracks)) { notification in
                 handlePlayEntityNotification(notification)
             }
@@ -659,6 +675,12 @@ struct TrackTableView: View {
         }
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, effectiveRowHeight)
+        .overlay {
+            // A long list is still being sorted.
+            if sortedTracks.isEmpty && !tracks.isEmpty {
+                ProgressView()
+            }
+        }
     }
 
     private var showsDiscGroups: Bool {
@@ -692,6 +714,28 @@ struct TrackTableView: View {
     
     // MARK: - Helper Methods
     
+    private func handleAppear() {
+        revealsOnAppear = playlistID != nil && playlistManager.pendingRevealPlaylistID == playlistID
+        initializeSortedTracks()
+        rebuildArtistTrackSections()
+        hasInitializedCustomization = true
+    }
+
+    private func handleRowsChange(from oldRows: [Track], to newRows: [Track]) {
+        if needsSelectionCarryOver {
+            needsSelectionCarryOver = false
+            carrySelectionOver(from: oldRows, to: newRows)
+        }
+        // A playlist seen before comes back as it was left. "Selection follows playback"
+        // takes over again when the track changes.
+        if oldRows.isEmpty && hasRememberedPlace {
+            restoreSelection(in: newRows)
+        } else {
+            followInNewList(from: oldRows, to: newRows)
+        }
+        rebuildArtistTrackSections()
+    }
+
     private func initializeSortedTracks() {
         // Check for custom sort on playlists (position-based order from DB)
         if let playlistID = playlistID,
@@ -731,12 +775,16 @@ struct TrackTableView: View {
 
     // MARK: - Sorting Helpers
     
-    private func performBackgroundSort(with newSortOrder: [KeyPathComparator<Track>]) {
+    private func performBackgroundSort(
+        with newSortOrder: [KeyPathComparator<Track>],
+        followsSelection: Bool = false
+    ) {
         sortGeneration += 1
         let generation = sortGeneration
 
         if isCustomSort {
             sortedTracks = tracks
+            if followsSelection { scrollToSelection() }
             return
         }
 
@@ -747,8 +795,16 @@ struct TrackTableView: View {
             await MainActor.run {
                 guard generation == self.sortGeneration else { return }
                 self.sortedTracks = sorted
+                if followsSelection { self.scrollToSelection() }
             }
         }
+    }
+
+    /// Keeps the selected row on screen after a re-sort has moved it.
+    private func scrollToSelection() {
+        guard !selection.isEmpty else { return }
+        animatesScrollToSelection = false
+        scrollToSelectionToken += 1
     }
 
     private func saveSortOrderToUserDefaults(_ sortOrder: [KeyPathComparator<Track>], key: String = "trackTableSortOrder") {
@@ -817,6 +873,7 @@ struct TrackTableView: View {
             if customSort {
                 sortGeneration += 1
                 sortedTracks = tracks
+                scrollToSelection()
                 return
             }
         }
@@ -1106,6 +1163,28 @@ private extension TrackTableView {
             object: nil,
             userInfo: ["tracks": selected]
         )
+        if let playlistID {
+            TablePositionMemory.selections[playlistID] = Set(selected.compactMap(\.trackId))
+        }
+    }
+
+    /// Not when the table was opened to show the playing track.
+    private var hasRememberedPlace: Bool {
+        guard !revealsOnAppear, let playlistID else { return false }
+        return TablePositionMemory.scrollPositions[playlistID] != nil
+            || TablePositionMemory.selections[playlistID]?.isEmpty == false
+    }
+
+    /// Selects again what was selected when this playlist was last on screen.
+    private func restoreSelection(in rows: [Track]) {
+        guard selection.isEmpty,
+              let playlistID, let saved = TablePositionMemory.selections[playlistID]
+        else { return }
+
+        let restored = Set(rows.filter { $0.trackId.map(saved.contains) ?? false }.map(\.id))
+        guard !restored.isEmpty else { return }
+        selectionChangeIsFromPlayback = true
+        selection = restored
     }
 
     /// "Selection follows playback": select the playing track when it is in this view.
@@ -1122,6 +1201,7 @@ private extension TrackTableView {
         } else if !once {
             return
         }
+        animatesScrollToSelection = true
         scrollToSelectionToken += 1
     }
 

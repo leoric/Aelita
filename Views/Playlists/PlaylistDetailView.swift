@@ -26,6 +26,12 @@ struct PlaylistDetailView: View {
     
     @State private var playlistSortOrder = [TrackSortField.dateAdded.getComparator(ascending: true)]
 
+    /// The playlist whose saved order `playlistSortOrder` holds. The table waits for it, or
+    /// it would sort the list in the previous order and then sort it again.
+    @State private var sortOrderPlaylistID: UUID?
+    /// Set for a smart playlist whose order no table column can express.
+    @State private var keepsDatabaseOrder = false
+
     @State private var stations: [RadioStation] = []
 
     private var isStationCollection: Bool { playlist?.type == .stations }
@@ -300,6 +306,8 @@ struct PlaylistDetailView: View {
                     stations: stations,
                     onEdit: editStationCollection
                 )
+            } else if let playlist, !playlist.tracks.isEmpty, sortOrderPlaylistID != playlistID {
+                Color.clear
             } else if let playlist, !playlist.tracks.isEmpty {
                 TrackView(
                     tracks: playlist.tracks,
@@ -320,6 +328,7 @@ struct PlaylistDetailView: View {
                     }
                 )
                 .id(playlistID)
+                .onAppear(perform: applyDatabaseOrder)
             } else {
                 emptyPlaylistView
             }
@@ -445,6 +454,8 @@ struct PlaylistDetailView: View {
 
     private func loadSortPreference() {
         let sortManager = PlaylistSortManager.shared
+        keepsDatabaseOrder = false
+        defer { sortOrderPlaylistID = playlistID }
 
         // If user has explicitly set a sort preference, use it
         if sortManager.hasSortPreference(for: playlistID) {
@@ -484,15 +495,21 @@ struct PlaylistDetailView: View {
             } else {
                 // Smart criteria sort (e.g. playCount, lastPlayedDate) has no table column,
                 // so tracks arrive pre-sorted from DB and we preserve that order.
-                NotificationCenter.default.post(
-                    name: .trackTableSortChanged,
-                    object: nil,
-                    userInfo: ["isCustomSort": true]
-                )
+                keepsDatabaseOrder = true
             }
         } else {
             playlistSortOrder = [TrackSortField.dateAdded.getComparator(ascending: true)]
         }
+    }
+
+    /// Run once the table is there to hear it.
+    private func applyDatabaseOrder() {
+        guard keepsDatabaseOrder else { return }
+        NotificationCenter.default.post(
+            name: .trackTableSortChanged,
+            object: nil,
+            userInfo: ["isCustomSort": true]
+        )
     }
 
     private func loadPlaylistTracksIfNeeded() {
