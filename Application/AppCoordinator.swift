@@ -173,15 +173,18 @@ class AppCoordinator: ObservableObject {
 
     private func queueOccurrenceID(at index: Int) -> UUID {
         // Stable for a single captured session and distinct for duplicate queue entries.
-        let upper = UInt32(truncatingIfNeeded: index)
-        let lower = UInt64(bitPattern: Int64(index + 1))
-        let raw = String(
-            format: "%08X-0000-0000-%04X-%012llX",
-            upper,
-            UInt16(truncatingIfNeeded: index),
-            lower
-        )
-        return UUID(uuidString: raw) ?? UUID()
+        // Bytes 0-3 and 8-9 hold the index, bytes 10-15 the index plus one, all big-endian.
+        let position = UInt64(index)
+        let next = position + 1
+        func byte(_ value: UInt64, _ shift: UInt64) -> UInt8 {
+            UInt8(truncatingIfNeeded: value >> shift)
+        }
+        return UUID(uuid: (
+            byte(position, 24), byte(position, 16), byte(position, 8), byte(position, 0),
+            0, 0, 0, 0,
+            byte(position, 8), byte(position, 0),
+            byte(next, 40), byte(next, 32), byte(next, 24), byte(next, 16), byte(next, 8), byte(next, 0)
+        ))
     }
 
     private func savedQueueContext() -> PlaybackSession.QueueContext {

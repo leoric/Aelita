@@ -91,6 +91,7 @@ struct TrackTableView: View {
     private static let currentTrackFont = Font.system(size: 13, weight: .medium)
     private static let currentTrackTitleFont = Font.system(size: 13, weight: .bold)
     private static let secondLineFont = Font.system(size: 11, weight: .regular)
+    private static let largeListThreshold = 500
 
     // MARK: - Two-line rows
 
@@ -700,15 +701,20 @@ struct TrackTableView: View {
             return
         }
 
-        // Follow overridden sort order for entities and playlists
-        if !usesGlobalSortOrder || entityID != nil || playlistID != nil {
-            sortedTracks = tracks.sorted(using: sortOrder)
-            return
+        // Entities and playlists keep their own sort order; other tables follow the global one.
+        var order = sortOrder
+        if usesGlobalSortOrder && entityID == nil && playlistID == nil {
+            order = TrackSortPreferences.loadGlobal()
+            sortOrder = order
         }
 
-        let globalSortOrder = TrackSortPreferences.loadGlobal()
-        sortOrder = globalSortOrder
-        sortedTracks = tracks.sorted(using: globalSortOrder)
+        // Sorting a long list takes long enough to stall the UI.
+        if tracks.count > Self.largeListThreshold {
+            isCustomSort = false
+            performBackgroundSort(with: order)
+        } else {
+            sortedTracks = tracks.sorted(using: order)
+        }
     }
     
     private func handlePlayTrack(_ track: Track) {
