@@ -187,16 +187,10 @@ struct EntityPlaybackMenu {
             playlistManager.currentQueueSource = source
         }
 
-        // Queue operations take one track. Inserting in reverse keeps "play next" in order,
-        // but an empty queue has no current track to insert after, so it is filled forwards.
-        if playNext && !startsNewQueue {
-            for track in tracks.reversed() {
-                playlistManager.playNext(track)
-            }
+        if playNext {
+            playlistManager.playNext(tracks)
         } else {
-            for track in tracks {
-                playlistManager.addToQueue(track)
-            }
+            playlistManager.addToQueue(tracks)
         }
     }
 }

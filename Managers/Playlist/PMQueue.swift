@@ -87,6 +87,44 @@ extension PlaylistManager {
         Logger.info("Added track to playback queue to play up next")
     }
 
+    /// Plays `tracks` next, in the given order, updating the queue and the engine once.
+    func playNext(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        // Nothing to insert after, so the queue is filled in the given order.
+        if currentQueue.isEmpty {
+            addToQueue(tracks)
+            return
+        }
+        AppCoordinator.shared?.cancelPlaybackRestoration()
+        if currentQueueIndex < 0 {
+            stageInStandbyQueue(tracks, atFront: true)
+            return
+        }
+
+        // The current entry stays put, as does the one the engine still holds
+        // after a jump that failed to start.
+        var seen: Set<Track.ID> = []
+        for index in [currentQueueIndex, audioPlayer?.mirroredQueuePosition].compactMap({ $0 })
+        where currentQueue.indices.contains(index) {
+            seen.insert(currentQueue[index].id)
+        }
+        let moved = tracks.filter { seen.insert($0.id).inserted }
+        guard !moved.isEmpty else { return }
+
+        let movedIDs = Set(moved.map(\.id))
+        let removed = IndexSet(currentQueue.indices.filter { movedIDs.contains(currentQueue[$0].id) })
+        let cursor = currentQueueIndex - removed.count(in: 0..<currentQueueIndex)
+        var queue = currentQueue
+        queue.removeAll { movedIDs.contains($0.id) }
+        let position = min(cursor + 1, queue.count)
+        queue.insert(contentsOf: moved, at: position)
+
+        currentQueueIndex = cursor
+        currentQueue = queue
+        audioPlayer?.queueDidPlayNext(moved, at: position, removing: removed)
+        Logger.info("Added \(moved.count) tracks to playback queue to play up next")
+    }
+
     /// Appends or moves `track` within a queue that has no active cursor. The engine holds
     /// no mirror for a standby queue, so this is a pure app-side edit.
     private func stageInStandbyQueue(_ track: Track, atFront: Bool) {
@@ -94,6 +132,37 @@ extension PlaylistManager {
             currentQueue.remove(at: existing)
         }
         currentQueue.insert(track, at: atFront ? 0 : currentQueue.count)
+    }
+
+    private func stageInStandbyQueue(_ tracks: [Track], atFront: Bool) {
+        var seen: Set<Track.ID> = []
+        let staged = tracks.filter { seen.insert($0.id).inserted }
+        var queue = currentQueue.filter { !seen.contains($0.id) }
+        queue.insert(contentsOf: staged, at: atFront ? 0 : queue.count)
+        currentQueue = queue
+    }
+
+    /// Adds `tracks` to the end of the queue, updating the queue and the engine once.
+    func addToQueue(_ tracks: [Track]) {
+        guard let first = tracks.first else { return }
+        if currentQueue.isEmpty {
+            // Starting playback, or staging behind a station, follows the single-track rule.
+            addToQueue(first)
+            addToQueue(Array(tracks.dropFirst()))
+            return
+        }
+        AppCoordinator.shared?.cancelPlaybackRestoration()
+        if currentQueueIndex < 0 {
+            stageInStandbyQueue(tracks, atFront: false)
+            return
+        }
+
+        var queued = Set(currentQueue.map(\.id))
+        let added = tracks.filter { queued.insert($0.id).inserted }
+        guard !added.isEmpty else { return }
+        currentQueue.append(contentsOf: added)
+        audioPlayer?.queueDidAppend(added)
+        Logger.info("Added \(added.count) tracks to playback queue")
     }
 
     func addToQueue(_ track: Track) {

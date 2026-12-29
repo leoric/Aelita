@@ -85,13 +85,10 @@ extension AutomationManager {
             return
         }
 
-        // Queue ops are single-track. For "play next", insert in reverse so the first
-        // selected track ends up immediately after the current one; for the tail,
-        // append in natural order.
         if playNext {
-            for track in tracks.reversed() { playlist.playNext(track) }
+            playlist.playNext(tracks)
         } else {
-            for track in tracks { playlist.addToQueue(track) }
+            playlist.addToQueue(tracks)
         }
     }
 }

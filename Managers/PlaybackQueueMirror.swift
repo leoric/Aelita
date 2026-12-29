@@ -424,6 +424,45 @@ extension PlaybackManager {
         queueDidInsert(track, at: mirror.count)
     }
 
+    /// Batch form of `queueDidAppend`.
+    func queueDidAppend(_ tracks: [Track]) {
+        guard !mirror.isEmpty, !tracks.isEmpty else { return }
+        for track in tracks {
+            let entryId = AudioEntryId.fresh()
+            mirror.append(MirroredEntry(entryId: entryId, track: track))
+            audioPlayer.append(QueueEntry(entryId: entryId, url: track.url))
+        }
+        hydrateArtworkWindow()
+        primeRepeatLookahead()
+    }
+
+    /// Mirrors a batch "play next": `removed` (positions before the edit) leave the
+    /// queue, then `tracks` are inserted as one block at `position`.
+    func queueDidPlayNext(_ tracks: [Track], at position: Int, removing removed: IndexSet) {
+        guard !mirror.isEmpty else { return }
+        // Positions shift under the lookahead, so it is primed again below.
+        clearInjectedNext()
+        for index in removed.reversed() where mirror.indices.contains(index) {
+            audioPlayer.removeQueueEntry(id: mirror.remove(at: index).entryId)
+        }
+
+        let start = min(max(position, 0), mirror.count)
+        let added = tracks.map { MirroredEntry(entryId: .fresh(), track: $0) }
+        mirror.insert(contentsOf: added, at: start)
+
+        let following = engineIndex(ofQueuePosition: start + added.count)
+        for (offset, mirrored) in added.enumerated() {
+            let entry = QueueEntry(entryId: mirrored.entryId, url: mirrored.track.url)
+            if let following {
+                audioPlayer.insert(entry, at: following + offset)
+            } else {
+                audioPlayer.append(entry)
+            }
+        }
+        hydrateArtworkWindow()
+        primeRepeatLookahead()
+    }
+
     func queueDidRemove(at index: Int) {
         guard mirror.indices.contains(index) else { return }
         // Removing the engine's current entry would make it advance or stop; the
