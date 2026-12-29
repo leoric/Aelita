@@ -4,8 +4,8 @@
 # Usage: Scripts/release.sh <version> [--yes] [--first-build=N]      e.g. Scripts/release.sh 2.1.3
 #
 # Sets the version in the Xcode project and commits it before tagging. The build number
-# is the highest one in the feed plus the number of conventional commits since
-# the last release tag (at least 1). The feed is the only source; if it has no
+# is the highest one in the feed plus the number of commits since the last
+# release tag, not counting build and chore ones (at least 1). The feed is the only source; if it has no
 # builds yet, give the number with --first-build.
 #
 # The first run also creates the gh-pages branch and turns on GitHub Pages.
@@ -18,7 +18,8 @@ FEED_URL="https://leoric.github.io/Aelita/appcast.xml"
 export AELITA_APPCAST_DIR="${AELITA_APPCAST_DIR:-../aelita-releases}"
 PAGES="$AELITA_APPCAST_DIR"
 PROJECT_FILE="Aelita.xcodeproj/project.xcproj"
-CONVENTIONAL='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]*\))?!?: '
+# Commit types that don't raise the build number
+SKIPPED='^(build|chore)(\([^)]*\))?!?: '
 
 die() { echo "❌ $1" >&2; exit 1; }
 step() { echo; echo "▶ $1"; }
@@ -133,9 +134,8 @@ next_build() {
     if last_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$TAG" 2>/dev/null); then
         range="$last_tag..HEAD"
     fi
-    # Earlier bump commits are not counted; grep -c exits 1 on zero matches
-    count=$(git log --format=%s "$range" | grep -v '^chore(release): ' \
-        | grep -cE "$CONVENTIONAL" || true)
+    # grep -c exits 1 when the count is zero
+    count=$(git log --format=%s "$range" | grep -cvE "$SKIPPED" || true)
     published=$(published_build)
     if [ "$published" -gt 0 ]; then
         [ -z "$FIRST_BUILD" ] || die "The feed already has builds: drop --first-build"
