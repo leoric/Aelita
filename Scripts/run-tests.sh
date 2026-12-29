@@ -131,6 +131,10 @@ XCODEBUILD+=(CODE_SIGNING_ALLOWED=NO)
 # (Swift Testing's expectation breakdown, the "Failing tests:" list, the failed build commands).
 filter_issues() {
   awk '
+    # Log lines from the app and macOS ("date time name[pid:tid] ..."), where tests provoke errors
+    # on purpose. Crashes still show. `next` alone keeps any detail block open.
+    /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:.+-]+ [^[]+\[[0-9]+:[0-9]+\] / &&
+    !/[Ff]atal|[Cc]rash|Terminating/ { next }
     /Test run with/ { detail = 0; next }   # reported once, by the summary below
     / error: |: error:|: note: in expansion of macro|recorded an issue|failed after|Test Case .* failed|fatal error|crashed/ ||
     /\*\* (BUILD|TEST) FAILED \*\*|^Failing tests:|^The following build commands failed|^Testing failed/ {
