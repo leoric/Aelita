@@ -1,15 +1,23 @@
 import SwiftUI
 
-/// Single source of truth for a playlist's options menu (Pin, Export, Export Tracks, Edit, Delete), so the Playlist
-/// sidebar and the Home sidebar (for pinned playlists) present the exact same menu. Editing
-/// (including renaming) happens through the editor sheet, so there's no inline-rename action.
+/// Single source of truth for a playlist's options menu (Play, Play Next, Add to Queue, Pin,
+/// Export, Export Tracks, Edit, Delete), so the Playlist sidebar and the Home sidebar (for pinned
+/// playlists) present the exact same menu. Editing (including renaming) happens through the editor
+/// sheet, so there's no inline-rename action.
 enum PlaylistMenuBuilder {
+    @MainActor
     static func items(
         for playlist: Playlist,
+        libraryManager: LibraryManager,
         playlistManager: PlaylistManager,
         onDelete: @escaping () -> Void
     ) -> [ContextMenuItem] {
-        var items: [ContextMenuItem] = [playlistManager.createPinContextMenuItem(for: playlist)]
+        let playback = EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+        var items = playback.items(forPlaylist: playlist.id, includesShuffle: false)
+        if !items.isEmpty {
+            items.append(.divider)
+        }
+        items.append(playlistManager.createPinContextMenuItem(for: playlist))
 
         if playlist.type == .smart {
             // A smart playlist exports as its rules (re-imports as a smart playlist) or as the

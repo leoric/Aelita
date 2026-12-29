@@ -1,6 +1,6 @@
 import Foundation
 
-/// Play, Shuffle, Play Next and Add to Queue for entity tiles and Library sidebar rows.
+/// Play, Shuffle, Play Next and Add to Queue for entity tiles, Library sidebar rows and playlists.
 ///
 /// Tracks load only when an action runs, with the same queries and ordering as the
 /// view that selecting the tile or row shows.
@@ -12,7 +12,7 @@ struct EntityPlaybackMenu {
     /// `artistRole` says which role an `ArtistEntity` tile stands for.
     func items(for entity: any Entity, artistRole: LibraryFilterType = .artists) -> [ContextMenuItem] {
         if let playlistEntity = entity as? PlaylistEntity {
-            return playlistItems(id: playlistEntity.id)
+            return items(forPlaylist: playlistEntity.id)
         }
 
         let source: PlaylistManager.QueueSource = entity is FolderEntity ? .folder : .library
@@ -28,11 +28,12 @@ struct EntityPlaybackMenu {
         }
     }
 
-    private func playlistItems(id: UUID) -> [ContextMenuItem] {
+    /// Items for a playlist. Station collections have no tracks, so they get none.
+    func items(forPlaylist id: UUID, includesShuffle: Bool = true) -> [ContextMenuItem] {
         guard let playlist = playlistManager.playlists.first(where: { $0.id == id }),
               playlist.type != .stations else { return [] }
 
-        return makeItems(source: .playlist, playlist: playlist) {
+        return makeItems(source: .playlist, playlist: playlist, includesShuffle: includesShuffle) {
             await tracks(forPlaylist: id)
         }
     }
@@ -148,18 +149,16 @@ struct EntityPlaybackMenu {
     private func makeItems(
         source: PlaylistManager.QueueSource,
         playlist: Playlist?,
+        includesShuffle: Bool = true,
         tracks: @escaping @MainActor () async -> [Track]
     ) -> [ContextMenuItem] {
         func run(_ action: @escaping @MainActor ([Track]) -> Void) -> () -> Void {
             { Task { @MainActor in action(await tracks()) } }
         }
 
-        return [
+        var items: [ContextMenuItem] = [
             .button(title: String(localized: "Play"), icon: Icons.playFill, action: run {
                 play($0, shuffle: false, source: source, playlist: playlist)
-            }),
-            .button(title: String(localized: "Shuffle"), icon: Icons.shuffleFill, action: run {
-                play($0, shuffle: true, source: source, playlist: playlist)
             }),
             .button(title: String(localized: "Play Next"), icon: "text.line.first.and.arrowtriangle.forward", action: run {
                 enqueue($0, playNext: true, source: source)
@@ -168,6 +167,12 @@ struct EntityPlaybackMenu {
                 enqueue($0, playNext: false, source: source)
             })
         ]
+        if includesShuffle {
+            items.insert(.button(title: String(localized: "Shuffle"), icon: Icons.shuffleFill, action: run {
+                play($0, shuffle: true, source: source, playlist: playlist)
+            }), at: 1)
+        }
+        return items
     }
 
     private func play(_ tracks: [Track], shuffle: Bool, source: PlaylistManager.QueueSource, playlist: Playlist?) {

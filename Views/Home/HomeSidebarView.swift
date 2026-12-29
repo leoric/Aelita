@@ -237,7 +237,11 @@ struct HomeSidebarView: View {
         // Pinned playlist: show the full playlist options menu, identical to the Playlist
         // sidebar's. (The Pin entry reads "Remove from Home" since it's already pinned.)
         if let playlist = playlist(for: item) {
-            return PlaylistMenuBuilder.items(for: playlist, playlistManager: playlistManager) {
+            return PlaylistMenuBuilder.items(
+                for: playlist,
+                libraryManager: libraryManager,
+                playlistManager: playlistManager
+            ) {
                 playlistToDelete = playlist
                 showingDeleteConfirmation = true
             }

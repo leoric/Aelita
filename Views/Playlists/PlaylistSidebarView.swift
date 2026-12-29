@@ -198,7 +198,11 @@ struct PlaylistSidebarView: View {
     /// A playlist's actions, shown in its right-click context menu. Shared with the Home
     /// sidebar via `PlaylistMenuBuilder`.
     func playlistMenuItems(for item: PlaylistSidebarItem) -> [ContextMenuItem] {
-        PlaylistMenuBuilder.items(for: item.playlist, playlistManager: playlistManager) {
+        PlaylistMenuBuilder.items(
+            for: item.playlist,
+            libraryManager: libraryManager,
+            playlistManager: playlistManager
+        ) {
             confirmDeletion(of: item.playlist)
         }
     }
