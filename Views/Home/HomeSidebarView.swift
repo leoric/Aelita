@@ -100,6 +100,10 @@ struct HomeSidebarView: View {
             // non-pinned playlists don't affect anything shown in the Home sidebar.
             updateAllItems()
         }
+        // Pinned counts read the category cache, which is reloaded in the background.
+        .onChange(of: libraryManager.libraryCategoriesRevision) {
+            updateAllItems()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
             updateAllItems()
             reloadExploreFolders()

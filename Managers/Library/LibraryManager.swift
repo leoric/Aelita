@@ -135,6 +135,10 @@ class LibraryManager: ObservableObject {
     private let thresholdCheckInterval: TimeInterval = 1.0
     internal var cachedLibraryCategories: [LibraryFilterType: [LibraryFilterItem]] = [:]
     internal var libraryCategoriesLoaded = false
+    /// Bumped when a category load replaces the cache.
+    @Published private(set) var libraryCategoriesRevision = 0
+    private var libraryCategoriesGeneration = 0
+    private var isLoadingLibraryCategories = false
     internal var entityLoadGeneration = 0
     internal var entityLoadTaskGeneration = 0
     internal var entityLoadTask: Task<Void, Never>?
@@ -318,7 +322,6 @@ class LibraryManager: ObservableObject {
             guard let self = self else { return }
             self.refreshLibraryCategories()
             self.loadMusicLibrary()
-            self.updateTotalCounts()
         }
         pendingLibraryReload = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
@@ -354,8 +357,16 @@ class LibraryManager: ObservableObject {
 
     /// Load library categories into cache
     func loadLibraryCategories() {
-        guard !libraryCategoriesLoaded else { return }
-        
+        guard !libraryCategoriesLoaded, !isLoadingLibraryCategories else { return }
+        startLibraryCategoriesLoad()
+    }
+
+    /// Queries every category off the main thread. A later call supersedes this one.
+    private func startLibraryCategoriesLoad() {
+        libraryCategoriesGeneration += 1
+        let generation = libraryCategoriesGeneration
+        isLoadingLibraryCategories = true
+
         Logger.info("Loading library categories")
         let startTime = Date()
         
@@ -380,10 +391,13 @@ class LibraryManager: ObservableObject {
             }
             
             await MainActor.run {
+                guard generation == self.libraryCategoriesGeneration else { return }
                 for (category, items) in results {
                     self.cachedLibraryCategories[category] = items
                 }
                 self.libraryCategoriesLoaded = true
+                self.isLoadingLibraryCategories = false
+                self.libraryCategoriesRevision += 1
                 
                 let elapsed = Date().timeIntervalSince(startTime)
                 let itemCounts = self.cachedLibraryCategories.values.map { $0.count }
@@ -397,16 +411,9 @@ class LibraryManager: ObservableObject {
     /// Refresh library categories cache
     func refreshLibraryCategories() {
         Logger.info("Refreshing library categories cache")
-        
-        // Clear existing cache
-        cachedLibraryCategories.removeAll()
-        libraryCategoriesLoaded = false
-        
-        // Reload categories
-        loadLibraryCategories()
-        
-        // Notify UI of changes
-        objectWillChange.send()
+
+        // The old items stay until the new ones arrive, so views don't query on the main thread.
+        startLibraryCategoriesLoad()
     }
 
     /// Helper method to fetch items from database

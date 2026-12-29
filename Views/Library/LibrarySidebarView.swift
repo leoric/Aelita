@@ -134,6 +134,9 @@ struct LibrarySidebarView: View {
         .onChange(of: libraryManager.searchResults) {
             updateFilteredItems()
         }
+        .onChange(of: libraryManager.libraryCategoriesRevision) {
+            updateFilteredItems()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
             artworkGeneration += 1
             updateFilteredItems()

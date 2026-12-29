@@ -410,8 +410,6 @@ extension LibraryManager {
                 self?.databaseManager.endScanActivity()
                 self?.refreshLibraryCategories()
                 self?.loadMusicLibrary()
-                self?.updateSearchResults()
-                self?.updateTotalCounts()
 
                 // Stop activity after everything is done
                 NotificationManager.shared.stopActivity()
