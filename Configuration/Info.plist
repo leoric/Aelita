@@ -174,18 +174,13 @@
     <key>SUEnableInstallerLauncherService</key>
     <true/>
 
-    <!--  TMDB  -->
-    <key>TMDB_READ_ACCESS_TOKEN</key>
-    <string>$(TMDB_READ_ACCESS_TOKEN)</string>
-
-    <!--  Report a Problem (Sluice worker)  -->
-    <key>REPORT_ENDPOINT_URL</key>
-    <string>$(REPORT_ENDPOINT_URL)</string>
-    <key>REPORT_APP_KEY</key>
-    <string>$(REPORT_APP_KEY)</string>
-
-    <!--  Internet Radio station directory  -->
-    <key>RADIO_BROWSER_ENDPOINT_URL</key>
-    <string>$(RADIO_BROWSER_ENDPOINT_URL)</string>
+    <!--  Service URLs (not secrets), read by AppInfo.endpoint. https only. A blank Report URL disables in-app sending.  -->
+    <key>Endpoints</key>
+    <dict>
+        <key>Report</key>
+        <string></string>
+        <key>RadioBrowser</key>
+        <string>https://all.api.radio-browser.info/json/stations/topclick/30?hidebroken=true</string>
+    </dict>
 </dict>
 </plist>

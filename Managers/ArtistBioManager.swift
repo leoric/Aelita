@@ -48,7 +48,7 @@ class ArtistBioManager {
     private var lastTMDBRequest: Date?
 
     private var tmdbReadAccessToken: String? {
-        Bundle.main.object(forInfoDictionaryKey: "TMDB_READ_ACCESS_TOKEN") as? String
+        IntegrationKeys.value(.tmdbReadToken)
     }
 
     var isArtistInfoFetchEnabled: Bool {

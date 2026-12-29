@@ -104,7 +104,7 @@ if ! grep -q "<TestableReference" "$SCHEME_FILE"; then
   exit 1
 fi
 
-# Secrets.xcconfig is gitignored but referenced by the target's build settings, so a fresh
+# Secrets.xcconfig is gitignored but read by the Pack Integration Keys build phase, so a fresh
 # clone cannot build without it. Fall back to the blank template (online features disabled).
 if [[ ! -f Configuration/Secrets.xcconfig ]]; then
   echo "note: Configuration/Secrets.xcconfig missing; creating it from the template." >&2
