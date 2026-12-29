@@ -333,7 +333,7 @@ struct DiscoverView: View {
     // MARK: - Actions
 
     private func select(_ entity: any Entity) {
-        playbackMenu.queueOnDoubleClick(entity)
+        if playbackMenu.handleClick(entity) { return }
         if let playlistEntity = entity as? PlaylistEntity {
             onSelectDetail(.playlist(playlistEntity.id))
         } else {

@@ -153,12 +153,12 @@ private struct FolderNodeRow: View {
         VStack(spacing: 1) {
             // Main row
             Button {
+                let menu = EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                if menu.handleClick(node) { return }
                 selectedNode = node
                 if !node.children.isEmpty {
                     toggleExpansion()
                 }
-                EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
-                    .queueOnDoubleClick(node)
             } label: {
                 HStack(spacing: 8) {
                     // Indentation

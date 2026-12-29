@@ -55,12 +55,6 @@ struct LibrarySidebarView: View {
                 showAllItem: !libraryManager.globalSearchText.isEmpty,
                 onItemTap: { item in
                     handleItemSelection(item)
-                    EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
-                        .queueOnDoubleClick(
-                            filterType: item.filterType,
-                            filterValue: item.filterName,
-                            albumId: item.albumId
-                        )
                 },
                 contextMenuItems: { item in
                     createContextMenuItems(for: item)
@@ -70,6 +64,14 @@ struct LibrarySidebarView: View {
                 },
                 scrollTargetID: scrollTargetID
             )
+            .interceptingClicks { item in
+                EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                    .handleClick(
+                        filterType: item.filterType,
+                        filterValue: item.filterName,
+                        albumId: item.albumId
+                    )
+            }
         }
         .task(id: "\(selectedFilterType.rawValue)-\(artworkGeneration)") {
             await loadArtwork()

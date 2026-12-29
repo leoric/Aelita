@@ -12,6 +12,7 @@ struct SidebarView<Item: SidebarItem>: View {
     var leadingContent: ((Item) -> AnyView?)?
     /// Scrolls the list to this row when it changes.
     var scrollTargetID: UUID?
+    var commandClick: ((Item) -> Bool)?
     /// Whether the selected row is drawn as focused (see `SidebarItemRow`).
     var isEmphasized = true
 
@@ -74,8 +75,18 @@ struct SidebarView<Item: SidebarItem>: View {
             onReorder: onReorder,
             leadingContent: leadingContent,
             scrollTargetID: scrollTargetID,
-            isEmphasized: isEmphasized
+            isEmphasized: isEmphasized,
+            commandClick: commandClick
         )
+    }
+}
+
+extension SidebarView {
+    /// Handles clicks before selection; see `commandClick`.
+    func interceptingClicks(_ handler: @escaping (Item) -> Bool) -> Self {
+        var copy = self
+        copy.commandClick = handler
+        return copy
     }
 }
 

@@ -155,8 +155,6 @@ struct PlaylistSidebarView: View {
                 }
                 selectedPlaylist = item.playlist
                 isListFocused = true
-                EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
-                    .queueOnDoubleClick(playlistID: item.playlist.id)
             },
             contextMenuItems: { item in
                 playlistMenuItems(for: item)
@@ -171,6 +169,10 @@ struct PlaylistSidebarView: View {
                 handlePlaylistReorder(reorderedItems)
             }
         )
+        .interceptingClicks { item in
+            EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                .handleClick(playlistID: item.playlist.id)
+        }
     }
 
     private var allPlaylistItems: [PlaylistSidebarItem] {

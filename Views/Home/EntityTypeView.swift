@@ -166,8 +166,8 @@ struct EntityTypeView: View {
     // MARK: - Selection
 
     private func select(_ entity: any Entity, carrier: PinnedItem?) {
-        EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
-            .queueOnDoubleClick(entity, artistRole: filterType)
+        let menu = EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+        if menu.handleClick(entity, artistRole: filterType) { return }
         onSelectEntity(entity, carrier)
     }
 

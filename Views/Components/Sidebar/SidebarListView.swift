@@ -12,6 +12,8 @@ struct SidebarListView<Item: SidebarItem>: View {
     let leadingContent: ((Item) -> AnyView?)?
     /// Scrolls the list to this row when it changes.
     let scrollTargetID: UUID?
+    /// Returning true consumes the click: the row is neither selected nor tapped.
+    let commandClick: ((Item) -> Bool)?
     /// Whether the selected row is drawn as focused (see `SidebarItemRow`).
     let isEmphasized: Bool
 
@@ -47,7 +49,8 @@ struct SidebarListView<Item: SidebarItem>: View {
         onReorder: (([Item]) -> Void)? = nil,
         leadingContent: ((Item) -> AnyView?)? = nil,
         scrollTargetID: UUID? = nil,
-        isEmphasized: Bool = true
+        isEmphasized: Bool = true,
+        commandClick: ((Item) -> Bool)? = nil
     ) {
         self.items = items
         self._selectedItem = selectedItem
@@ -64,6 +67,7 @@ struct SidebarListView<Item: SidebarItem>: View {
         self.leadingContent = leadingContent
         self.scrollTargetID = scrollTargetID
         self.isEmphasized = isEmphasized
+        self.commandClick = commandClick
     }
 
     var body: some View {
@@ -236,6 +240,7 @@ struct SidebarListView<Item: SidebarItem>: View {
     }
 
     private func handleItemTap(_ item: Item) {
+        if commandClick?(item) == true { return }
         selectedItem = item
         onItemTap(item)
     }

@@ -31,8 +31,6 @@ struct HomeSidebarView: View {
                 selectedItem: $selectedItem,
                 onItemTap: { item in
                     selectedItem = item
-                    EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
-                        .queueOnDoubleClick(item)
                 },
                 contextMenuItems: { item in
                     createContextMenuItems(for: item)
@@ -49,6 +47,10 @@ struct HomeSidebarView: View {
                     handlePinnedItemsReorder(reorderedItems)
                 }
             )
+            .interceptingClicks { item in
+                EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                    .handleClick(item)
+            }
         }
         .alert("Delete Playlist", isPresented: $showingDeleteConfirmation) {
             Button("Cancel", role: .cancel) {

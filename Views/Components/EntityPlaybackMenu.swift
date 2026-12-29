@@ -38,33 +38,36 @@ struct EntityPlaybackMenu {
         }
     }
 
-    // MARK: - Double-click
+    // MARK: - Clicks
 
-    // Call these from a click handler. Nothing happens unless the queue is empty and a
-    // second click follows, so a double-click on a filled queue behaves as before.
+    // Call these first in a click handler. A Command-click replaces the queue and returns
+    // true: the caller should then skip its usual action. Otherwise a double-click fills
+    // the queue if it is empty.
 
-    func queueOnDoubleClick(_ entity: any Entity, artistRole: LibraryFilterType = .artists) {
+    @discardableResult
+    func handleClick(_ entity: any Entity, artistRole: LibraryFilterType = .artists) -> Bool {
         if let playlist = entity as? PlaylistEntity {
-            queueOnDoubleClick(playlistID: playlist.id)
-            return
+            return handleClick(playlistID: playlist.id)
         }
-        fillOnDoubleClick(source: entity is FolderEntity ? .folder : .library) {
+        return handleTrackClick(source: entity is FolderEntity ? .folder : .library) {
             tracks(for: entity, artistRole: artistRole)
         }
     }
 
-    func queueOnDoubleClick(playlistID id: UUID) {
+    @discardableResult
+    func handleClick(playlistID id: UUID) -> Bool {
         guard let playlist = playlistManager.playlists.first(where: { $0.id == id }),
-              playlist.type != .stations else { return }
+              playlist.type != .stations else { return false }
 
-        fillOnDoubleClick(source: .playlist, playlist: playlist) {
+        return handleTrackClick(source: .playlist, playlist: playlist) {
             await tracks(forPlaylist: id)
         }
     }
 
     /// An empty `filterValue` is the "All" row, which lists every search result.
-    func queueOnDoubleClick(filterType: LibraryFilterType, filterValue: String, albumId: Int64?) {
-        fillOnDoubleClick(source: .library) {
+    @discardableResult
+    func handleClick(filterType: LibraryFilterType, filterValue: String, albumId: Int64?) -> Bool {
+        handleTrackClick(source: .library) {
             if filterValue.isEmpty {
                 return libraryManager.searchResults.sorted(using: TrackSortPreferences.loadGlobal())
             }
@@ -72,32 +75,35 @@ struct EntityPlaybackMenu {
         }
     }
 
-    func queueOnDoubleClick(_ item: HomeSidebarItem) {
+    @discardableResult
+    func handleClick(_ item: HomeSidebarItem) -> Bool {
         switch item.source {
         case .fixed(.tracks):
-            fillOnDoubleClick(source: .library) {
+            return handleTrackClick(source: .library) {
                 if libraryManager.tracks.isEmpty {
                     await libraryManager.loadAllTracks()
                 }
                 return libraryManager.tracks.sorted(using: TrackSortPreferences.loadGlobal())
             }
         case .fixed:
-            break
+            return false
         case .explore(let info):
-            queueOnDoubleClick(FolderEntity(explore: info))
+            return handleClick(FolderEntity(explore: info))
         case .pinned(let pinnedItem):
             if let playlistID = pinnedItem.playlistId {
-                queueOnDoubleClick(playlistID: playlistID)
+                return handleClick(playlistID: playlistID)
             } else if pinnedItem.itemType != .category {
-                fillOnDoubleClick(source: pinnedItem.itemType == .folder ? .folder : .library) {
+                return handleTrackClick(source: pinnedItem.itemType == .folder ? .folder : .library) {
                     pinnedTracks(pinnedItem)
                 }
             }
+            return false
         }
     }
 
-    func queueOnDoubleClick(_ node: FolderNode) {
-        fillOnDoubleClick(source: .folder) {
+    @discardableResult
+    func handleClick(_ node: FolderNode) -> Bool {
+        handleTrackClick(source: .folder) {
             var tracks = await node.getImmediateTracks(using: libraryManager)
             // A folder holding only sub-folders still contains their tracks.
             if tracks.isEmpty {
@@ -107,26 +113,64 @@ struct EntityPlaybackMenu {
         }
     }
 
-    private func fillOnDoubleClick(
+    private func handleTrackClick(
         source: PlaylistManager.QueueSource,
         playlist: Playlist? = nil,
         tracks: @escaping @MainActor () async -> [Track]
-    ) {
-        guard playlistManager.currentQueue.isEmpty else { return }
+    ) -> Bool {
+        // Keyboard activation is not a click.
+        guard let event = NSApp?.currentEvent,
+              event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
 
-        DoubleClickMonitor.shared.arm {
-            Task { @MainActor in
-                var loaded = await tracks()
-                // Something else may have filled the queue while the tracks loaded.
-                guard playlistManager.currentQueue.isEmpty, !loaded.isEmpty else { return }
-
-                // As when playing a track: the first one leads, the rest follow at random.
-                if playlistManager.isShuffleEnabled {
-                    loaded = [loaded[0]] + loaded.dropFirst().shuffled()
-                }
-                playlistManager.currentPlaylist = playlist
-                enqueue(loaded, playNext: false, source: source)
+        if event.modifierFlags.contains(.command) {
+            // Only the first click of a Command-double-click acts.
+            if event.clickCount == 1 {
+                replaceQueue(source: source, playlist: playlist, tracks: tracks)
             }
+            return true
+        }
+
+        if playlistManager.currentQueue.isEmpty {
+            DoubleClickMonitor.shared.arm {
+                fillQueue(source: source, playlist: playlist, tracks: tracks)
+            }
+        }
+        return false
+    }
+
+    private func replaceQueue(
+        source: PlaylistManager.QueueSource,
+        playlist: Playlist?,
+        tracks: @escaping @MainActor () async -> [Track]
+    ) {
+        Task { @MainActor in
+            let loaded = await tracks()
+            // Keeps the current queue when there is nothing to replace it with.
+            guard let first = loaded.first else { return }
+
+            // Shuffles by itself when shuffle is on.
+            playlistManager.playTrack(first, fromTracks: loaded)
+            playlistManager.currentPlaylist = playlist
+            playlistManager.currentQueueSource = source
+        }
+    }
+
+    private func fillQueue(
+        source: PlaylistManager.QueueSource,
+        playlist: Playlist?,
+        tracks: @escaping @MainActor () async -> [Track]
+    ) {
+        Task { @MainActor in
+            var loaded = await tracks()
+            // Something else may have filled the queue while the tracks loaded.
+            guard playlistManager.currentQueue.isEmpty, !loaded.isEmpty else { return }
+
+            // As when playing a track: the first one leads, the rest follow at random.
+            if playlistManager.isShuffleEnabled {
+                loaded = [loaded[0]] + loaded.dropFirst().shuffled()
+            }
+            playlistManager.currentPlaylist = playlist
+            enqueue(loaded, playNext: false, source: source)
         }
     }
 
