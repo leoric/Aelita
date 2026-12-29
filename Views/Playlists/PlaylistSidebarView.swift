@@ -155,6 +155,8 @@ struct PlaylistSidebarView: View {
                 }
                 selectedPlaylist = item.playlist
                 isListFocused = true
+                EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                    .queueOnDoubleClick(playlistID: item.playlist.id)
             },
             contextMenuItems: { item in
                 playlistMenuItems(for: item)

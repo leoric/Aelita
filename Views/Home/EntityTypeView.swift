@@ -138,19 +138,19 @@ struct EntityTypeView: View {
             // `createPinContextMenuItem(for:)` maps any `ArtistEntity` to `artists`.
             EntityGridView(
                 entities: matchingFilter(artistEntities),
-                onSelectEntity: { onSelectEntity($0, filterType == .artists ? nil : roleCarrier(for: $0.name)) },
+                onSelectEntity: { select($0, carrier: filterType == .artists ? nil : roleCarrier(for: $0.name)) },
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
         case .albums, .singlesAndEPs:
             EntityGridView(
                 entities: matchingFilter(albumEntities),
-                onSelectEntity: { onSelectEntity($0, nil) },
+                onSelectEntity: { select($0, carrier: nil) },
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
         case .genres, .decades, .years:
             EntityGridView(
                 entities: categoryEntities,
-                onSelectEntity: { onSelectEntity($0, nil) },
+                onSelectEntity: { select($0, carrier: nil) },
                 contextMenuItems: { createContextMenuItems(for: $0) }
             )
         }
@@ -161,6 +161,14 @@ struct EntityTypeView: View {
         guard !query.isEmpty else { return entities }
 
         return entities.filter { $0.displayName.localizedCaseInsensitiveContains(query) }
+    }
+
+    // MARK: - Selection
+
+    private func select(_ entity: any Entity, carrier: PinnedItem?) {
+        EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+            .queueOnDoubleClick(entity, artistRole: filterType)
+        onSelectEntity(entity, carrier)
     }
 
     // MARK: - Context Menu

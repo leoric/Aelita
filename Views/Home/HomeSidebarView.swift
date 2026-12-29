@@ -31,6 +31,8 @@ struct HomeSidebarView: View {
                 selectedItem: $selectedItem,
                 onItemTap: { item in
                     selectedItem = item
+                    EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                        .queueOnDoubleClick(item)
                 },
                 contextMenuItems: { item in
                     createContextMenuItems(for: item)

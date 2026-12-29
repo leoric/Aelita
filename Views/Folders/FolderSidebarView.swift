@@ -118,6 +118,7 @@ struct FoldersSidebarView: View {
 
 private struct FolderNodeRow: View {
     @EnvironmentObject var libraryManager: LibraryManager
+    @EnvironmentObject var playlistManager: PlaylistManager
     @ObservedObject var node: FolderNode
     @Binding var selectedNode: FolderNode?
     let level: Int
@@ -156,6 +157,8 @@ private struct FolderNodeRow: View {
                 if !node.children.isEmpty {
                     toggleExpansion()
                 }
+                EntityPlaybackMenu(libraryManager: libraryManager, playlistManager: playlistManager)
+                    .queueOnDoubleClick(node)
             } label: {
                 HStack(spacing: 8) {
                     // Indentation
@@ -274,5 +277,6 @@ private struct FolderNodeRow: View {
 
     return FoldersSidebarView(selectedNode: $selectedNode)
         .environmentObject(LibraryManager())
+        .environmentObject(PlaylistManager())
         .frame(width: 250, height: 500)
 }

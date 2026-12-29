@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Play, Shuffle, Play Next and Add to Queue for entity tiles, Library sidebar rows and playlists.
 ///
@@ -35,6 +35,98 @@ struct EntityPlaybackMenu {
 
         return makeItems(source: .playlist, playlist: playlist, includesShuffle: includesShuffle) {
             await tracks(forPlaylist: id)
+        }
+    }
+
+    // MARK: - Double-click
+
+    // Call these from a click handler. Nothing happens unless the queue is empty and a
+    // second click follows, so a double-click on a filled queue behaves as before.
+
+    func queueOnDoubleClick(_ entity: any Entity, artistRole: LibraryFilterType = .artists) {
+        if let playlist = entity as? PlaylistEntity {
+            queueOnDoubleClick(playlistID: playlist.id)
+            return
+        }
+        fillOnDoubleClick(source: entity is FolderEntity ? .folder : .library) {
+            tracks(for: entity, artistRole: artistRole)
+        }
+    }
+
+    func queueOnDoubleClick(playlistID id: UUID) {
+        guard let playlist = playlistManager.playlists.first(where: { $0.id == id }),
+              playlist.type != .stations else { return }
+
+        fillOnDoubleClick(source: .playlist, playlist: playlist) {
+            await tracks(forPlaylist: id)
+        }
+    }
+
+    /// An empty `filterValue` is the "All" row, which lists every search result.
+    func queueOnDoubleClick(filterType: LibraryFilterType, filterValue: String, albumId: Int64?) {
+        fillOnDoubleClick(source: .library) {
+            if filterValue.isEmpty {
+                return libraryManager.searchResults.sorted(using: TrackSortPreferences.loadGlobal())
+            }
+            return libraryTracks(filterType: filterType, value: filterValue, albumId: albumId)
+        }
+    }
+
+    func queueOnDoubleClick(_ item: HomeSidebarItem) {
+        switch item.source {
+        case .fixed(.tracks):
+            fillOnDoubleClick(source: .library) {
+                if libraryManager.tracks.isEmpty {
+                    await libraryManager.loadAllTracks()
+                }
+                return libraryManager.tracks.sorted(using: TrackSortPreferences.loadGlobal())
+            }
+        case .fixed:
+            break
+        case .explore(let info):
+            queueOnDoubleClick(FolderEntity(explore: info))
+        case .pinned(let pinnedItem):
+            if let playlistID = pinnedItem.playlistId {
+                queueOnDoubleClick(playlistID: playlistID)
+            } else if pinnedItem.itemType != .category {
+                fillOnDoubleClick(source: pinnedItem.itemType == .folder ? .folder : .library) {
+                    pinnedTracks(pinnedItem)
+                }
+            }
+        }
+    }
+
+    func queueOnDoubleClick(_ node: FolderNode) {
+        fillOnDoubleClick(source: .folder) {
+            var tracks = await node.getImmediateTracks(using: libraryManager)
+            // A folder holding only sub-folders still contains their tracks.
+            if tracks.isEmpty {
+                tracks = libraryManager.databaseManager.getTracksBelowFolderPath(node.url.path)
+            }
+            return tracks.sorted(using: TrackSortPreferences.loadGlobal())
+        }
+    }
+
+    private func fillOnDoubleClick(
+        source: PlaylistManager.QueueSource,
+        playlist: Playlist? = nil,
+        tracks: @escaping @MainActor () async -> [Track]
+    ) {
+        guard playlistManager.currentQueue.isEmpty else { return }
+
+        DoubleClickMonitor.shared.arm {
+            Task { @MainActor in
+                var loaded = await tracks()
+                // Something else may have filled the queue while the tracks loaded.
+                guard playlistManager.currentQueue.isEmpty, !loaded.isEmpty else { return }
+
+                // As when playing a track: the first one leads, the rest follow at random.
+                if playlistManager.isShuffleEnabled {
+                    loaded = [loaded[0]] + loaded.dropFirst().shuffled()
+                }
+                playlistManager.currentPlaylist = playlist
+                enqueue(loaded, playNext: false, source: source)
+            }
         }
     }
 
@@ -77,6 +169,18 @@ struct EntityPlaybackMenu {
             return tracks.sorted(using: Track.albumSortOrder)
         }
         if filterType.usesMultiArtistParsing {
+            return orderedPersonTracks(tracks)
+        }
+        return tracks.sorted(using: TrackSortPreferences.loadGlobal())
+    }
+
+    private func pinnedTracks(_ item: PinnedItem) -> [Track] {
+        let tracks = libraryManager.databaseManager.getTracksForPinnedItem(item)
+
+        if item.filterType?.isAlbumBased == true {
+            return tracks.sorted(using: Track.albumSortOrder)
+        }
+        if item.filterType?.usesMultiArtistParsing == true {
             return orderedPersonTracks(tracks)
         }
         return tracks.sorted(using: TrackSortPreferences.loadGlobal())
@@ -197,5 +301,54 @@ struct EntityPlaybackMenu {
         } else {
             playlistManager.addToQueue(tracks)
         }
+    }
+}
+
+// MARK: - Double-click Detection
+
+/// Runs an action if the click being handled turns into a double-click.
+///
+/// A view's own double-tap gesture is not enough: the first click often replaces that view
+/// (a tile opens its detail page), so the second click lands on something else.
+@MainActor
+final class DoubleClickMonitor {
+    static let shared = DoubleClickMonitor()
+
+    private var monitor: Any?
+    private var pending: (window: NSWindow, location: NSPoint, action: () -> Void)?
+
+    /// Does nothing when the current event is not a single click, e.g. keyboard activation.
+    func arm(_ action: @escaping () -> Void) {
+        guard let event = NSApp?.currentEvent,
+              event.type == .leftMouseDown || event.type == .leftMouseUp,
+              event.clickCount == 1,
+              let window = event.window else { return }
+
+        pending = (window, event.locationInWindow, action)
+        installMonitor()
+    }
+
+    private func installMonitor() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handle(event) ?? event
+            }
+        }
+    }
+
+    /// Swallows the second click, so it does not also hit whatever the first one opened.
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        guard let click = pending else { return event }
+        pending = nil
+
+        let distance = hypot(
+            event.locationInWindow.x - click.location.x,
+            event.locationInWindow.y - click.location.y
+        )
+        guard event.clickCount == 2, event.window === click.window, distance <= 5 else { return event }
+
+        click.action()
+        return nil
     }
 }
