@@ -21,7 +21,15 @@ extension DatabaseManager {
         let source: String?
         let imagePath: String?
         let imageDate: Date?
+        /// `folderKey(name)`, kept because every track of the artist is compared with it.
+        let key: String
         var directories: Set<URL> = []
+    }
+
+    /// The folder a track is in, and the watched folder it belongs to.
+    private struct TrackLocation: Hashable {
+        let directoryPath: String
+        let rootPath: String
     }
 
     private struct DirectoryContents {
@@ -122,31 +130,57 @@ extension DatabaseManager {
                 """)
         }
 
+        // Most rows repeat an earlier row's folder, so the path and name work is done once
+        // per folder rather than once per row.
+        var keys: [String: String] = [:]
+        func cachedKey(_ name: String) -> String {
+            if let key = keys[name] { return key }
+            let key = Self.folderKey(name)
+            keys[name] = key
+            return key
+        }
+
+        var ancestorCache: [TrackLocation: [(key: String, url: URL)]] = [:]
+        func ancestors(of location: TrackLocation) -> [(key: String, url: URL)] {
+            if let cached = ancestorCache[location] { return cached }
+            let root = URL(fileURLWithPath: location.rootPath, isDirectory: true)
+                .standardizedFileURL.pathComponents
+            var directory = URL(fileURLWithPath: location.directoryPath, isDirectory: true)
+                .standardizedFileURL
+            var result: [(key: String, url: URL)] = []
+            while directory.pathComponents.starts(with: root) {
+                result.append((cachedKey(directory.lastPathComponent), directory))
+                if directory.pathComponents.count == root.count { break }
+                directory = directory.deletingLastPathComponent()
+            }
+            ancestorCache[location] = result
+            return result
+        }
+
         var artists: [Int64: FolderArtist] = [:]
+        var visited: [Int64: Set<TrackLocation>] = [:]
         for row in rows {
             let id: Int64 = row["id"]
             let source: String? = row["image_source"]
             if let source, !Self.replaceableSources.contains(source) { continue }
+
+            let location = TrackLocation(
+                directoryPath: (row["track_path"] as String as NSString).deletingLastPathComponent,
+                rootPath: row["root_path"]
+            )
+            guard visited[id, default: []].insert(location).inserted else { continue }
 
             var artist = artists[id] ?? FolderArtist(
                 id: id,
                 name: row["name"],
                 source: source,
                 imagePath: row["image_url"],
-                imageDate: row["image_updated_at"]
+                imageDate: row["image_updated_at"],
+                key: cachedKey(row["name"])
             )
 
-            let key = Self.folderKey(artist.name)
-            let root = URL(fileURLWithPath: row["root_path"] as String).standardizedFileURL
-            var directory = URL(fileURLWithPath: row["track_path"] as String)
-                .standardizedFileURL
-                .deletingLastPathComponent()
-            while directory.pathComponents.starts(with: root.pathComponents) {
-                if Self.folderKey(directory.lastPathComponent) == key {
-                    artist.directories.insert(directory)
-                }
-                if directory.pathComponents.count == root.pathComponents.count { break }
-                directory = directory.deletingLastPathComponent()
+            for ancestor in ancestors(of: location) where ancestor.key == artist.key {
+                artist.directories.insert(ancestor.url)
             }
             artists[id] = artist
         }
