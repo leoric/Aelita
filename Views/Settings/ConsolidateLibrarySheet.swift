@@ -171,6 +171,30 @@ struct ConsolidateLibrarySheet: View {
         )
     }
 
+    /// `text` with the characters that have no counterpart in `other` marked. The background is
+    /// coloured, not the glyphs, so that an added space or dot can be seen.
+    private static func highlighted(_ text: String, comparedTo other: String, color: Color) -> AttributedString {
+        let characters = Array(text)
+        // What it takes to turn `other` into `text`: the insertions are what only `text` has.
+        let changed = Set(characters.difference(from: Array(other)).insertions.map { change in
+            guard case let .insert(offset, _, _) = change else { return -1 }
+            return offset
+        })
+
+        var result = AttributedString()
+        var start = 0
+        while start < characters.count {
+            let isChanged = changed.contains(start)
+            var end = start + 1
+            while end < characters.count, changed.contains(end) == isChanged { end += 1 }
+            var run = AttributedString(String(characters[start..<end]))
+            if isChanged { run.swiftUI.backgroundColor = color.opacity(0.4) }
+            result += run
+            start = end
+        }
+        return result
+    }
+
     private func folderChoice(_ largest: Folder) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("You have \(libraryManager.folders.count) library folders.")
@@ -209,11 +233,17 @@ struct ConsolidateLibrarySheet: View {
                     } else {
                         Table(preview.rows) {
                             TableColumn("Source") { row in
-                                Text(row.source).lineLimit(1).truncationMode(.middle)
+                                Text(Self.highlighted(row.source, comparedTo: row.destination, color: .red))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .help(row.source)
                             }
                             .width(min: 100, ideal: columnWidths.source)
                             TableColumn("Destination") { row in
-                                Text(row.destination).lineLimit(1).truncationMode(.middle)
+                                Text(Self.highlighted(row.destination, comparedTo: row.source, color: .green))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .help(row.destination)
                             }
                             .width(min: 100, ideal: columnWidths.destination)
                         }
