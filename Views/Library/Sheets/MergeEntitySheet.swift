@@ -100,7 +100,14 @@ struct MergeEntitySheet: View {
                 .keyboardShortcut(.defaultAction)
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
-            Text("This will combine the selected entries into a single entry under the provided title. It cannot be undone.")
+            if request.kind == .album {
+                Text("This will combine the selected entries into a single entry under the provided title. It cannot be undone.")
+            } else {
+                Text("""
+                    This will combine the selected entries into a single entry under the provided title. \
+                    You can unmerge it later, but removed pins, pictures and bios may not come back.
+                    """)
+            }
         }
     }
 

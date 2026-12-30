@@ -35,6 +35,39 @@
         }
       }
     },
+    "Unmerge" : {
+      "comment" : "Context menu title listing the names merged into an artist.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消合并"
+          }
+        }
+      }
+    },
+    "Unmerge failed: %@" : {
+      "comment" : "A message shown when unmerging an artist fails.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消合并失败：%@"
+          }
+        }
+      }
+    },
+    "Unmerged %@" : {
+      "comment" : "A message shown after an artist name is unmerged.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消合并 %@"
+          }
+        }
+      }
+    },
     "View Log" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9896,6 +9929,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此操作将把选取项合并为同一条目，且无法撤销"
+          }
+        }
+      }
+    },
+    "This will combine the selected entries into a single entry under the provided title. You can unmerge it later, but removed pins, pictures and bios may not come back." : {
+      "comment" : "Confirmation message before merging artists, album artists or composers.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作将把选取项合并为同一条目。之后可以取消合并，但被移除的固定项、图片和简介可能无法恢复。"
           }
         }
       }

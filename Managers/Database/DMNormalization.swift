@@ -233,25 +233,27 @@ extension DatabaseManager {
         return album
     }
 
+    /// The artist a track's album is filed under: the album-artist tag, else "Various Artists"
+    /// for a compilation, else the first artist in the artist tag.
+    func primaryAlbumArtistName(for track: FullTrack) -> String? {
+        if let albumArtist = track.albumArtist, !albumArtist.isEmpty {
+            return albumArtist
+        } else if track.compilation {
+            // Compilation flag set but no album artist tag; group all tracks under a canonical name
+            // so a Various Artists comp doesn't fragment into one album per track artist.
+            return "Various Artists"
+        } else if !track.artist.isEmpty && track.artist != "Unknown Artist" {
+            // Parse the artist field and use the first artist as the album artist
+            return ArtistParser.parse(track.artist, role: TrackArtist.Role.artist).first
+        }
+        return nil
+    }
+
     /// Process album for a track
     func processTrackAlbum(_ track: inout FullTrack, in db: Database, cache: ScanLookupCache? = nil) throws {
         guard !track.album.isEmpty && track.album != "Unknown Album" else { return }
 
-        // Determine the album artist (prefer albumArtist field, then compilation flag, then first artist from multi-artist string)
-        let albumArtistName: String?
-        if let albumArtist = track.albumArtist, !albumArtist.isEmpty {
-            albumArtistName = albumArtist
-        } else if track.compilation {
-            // Compilation flag set but no album artist tag; group all tracks under a canonical name
-            // so a Various Artists comp doesn't fragment into one album per track artist.
-            albumArtistName = "Various Artists"
-        } else if !track.artist.isEmpty && track.artist != "Unknown Artist" {
-            // Parse the artist field and use the first artist as the album artist
-            let artists = ArtistParser.parse(track.artist, role: TrackArtist.Role.artist)
-            albumArtistName = artists.first
-        } else {
-            albumArtistName = nil
-        }
+        let albumArtistName = primaryAlbumArtistName(for: track)
 
         let album = try findOrCreateAlbum(track.album, albumArtist: albumArtistName, in: db, cache: cache)
         track.albumId = album.id

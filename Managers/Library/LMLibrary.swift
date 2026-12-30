@@ -13,6 +13,7 @@ extension LibraryManager {
         recoverInterruptedConsolidation()
         Logger.info("Loading music library from database...")
         invalidatePendingEntityLoad()
+        refreshMergedArtistNames()
 
         // Clear caches
         folderTrackCounts.removeAll()

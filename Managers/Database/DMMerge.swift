@@ -118,6 +118,266 @@ extension DatabaseManager {
         return EntityMergeResult(mergedCount: loserIds.count, canonicalName: renameTarget ?? winner.name)
     }
 
+    // MARK: - Artist Unmerge
+
+    struct ArtistUnmergeResult {
+        let restoredName: String
+        /// Tracks whose credits went back to the restored artist.
+        let trackCount: Int
+    }
+
+    /// Merged-away names, keyed by the name of the artist that absorbed them.
+    func getMergedArtistNames() -> [String: [String]] {
+        let sql = """
+            SELECT artists.name AS canonical, artist_aliases.display_name AS merged
+            FROM artist_aliases
+            JOIN artists ON artists.id = artist_aliases.canonical_artist_id
+            ORDER BY artist_aliases.display_name COLLATE NOCASE
+            """
+        do {
+            return try dbQueue.read { db in
+                var names: [String: [String]] = [:]
+                for row in try Row.fetchAll(db, sql: sql) {
+                    names[row["canonical"], default: []].append(row["merged"])
+                }
+                return names
+            }
+        } catch {
+            Logger.error("Failed to get merged artist names: \(error)")
+            return [:]
+        }
+    }
+
+    /// Undo one merged-away name. Merges never touch the tag strings, so the credits are
+    /// derived again from the tags of the tracks the canonical artist holds.
+    @discardableResult
+    func unmergeArtist(mergedName: String) async throws -> ArtistUnmergeResult {
+        // Parse the way a scan does.
+        ArtistParser.loadKnownArtists()
+        defer { ArtistParser.unloadKnownArtists() }
+
+        return try await dbQueue.write { db in
+            try self.unmergeArtist(mergedName: mergedName, in: db)
+        }
+    }
+
+    private func unmergeArtist(mergedName: String, in db: Database) throws -> ArtistUnmergeResult {
+        let normalized = ArtistParser.normalizeArtistName(mergedName)
+        let aliasFilter = ArtistAlias.filter(ArtistAlias.Columns.normalizedAlias == normalized)
+        guard let alias = try aliasFilter.fetchOne(db),
+              let canonical = try Artist.fetchOne(db, key: alias.canonicalArtistId),
+              let canonicalId = canonical.id else {
+            throw EntityMergeError.entityNotFound(mergedName)
+        }
+
+        // Read before anything changes: every credit the alias produced now points here.
+        let tracks = try FullTrack
+            .filter(
+                sql: "id IN (SELECT track_id FROM track_artists WHERE artist_id = ?)",
+                arguments: [canonicalId]
+            )
+            .fetchAll(db)
+
+        try aliasFilter.deleteAll(db)
+        let restored = try findOrCreateArtist(alias.displayName, in: db)
+        guard let restoredId = restored.id else {
+            throw EntityMergeError.entityNotFound(mergedName)
+        }
+
+        // The restored artist has no credits yet, so the library query leaves it out. Without
+        // it, a name like "A & B" would be split while re-reading the tags.
+        var lookup = try artistNamesByRole(in: db)
+        for role in [TrackArtist.Role.artist, TrackArtist.Role.composer, TrackArtist.Role.albumArtist] {
+            lookup[role, default: [:]][restored.normalizedName] = restored.name
+        }
+        ArtistParser.setLibraryArtists(lookup)
+
+        var changedTracks: [FullTrack] = []
+        for track in tracks {
+            if try restoreCredits(of: track, to: restored.normalizedName, in: db) {
+                changedTracks.append(track)
+            }
+        }
+
+        try restoreAlbumCredits(
+            for: changedTracks,
+            canonical: (canonicalId, canonical.normalizedName),
+            restored: (restoredId, restored.normalizedName),
+            in: db
+        )
+
+        if changedTracks.isEmpty {
+            // The tags no longer mention the name, so there is no artist to bring back.
+            try removeArtistIfUncredited(restoredId, in: db)
+        } else {
+            try foldEmptiedRename(canonicalId: canonicalId, into: restoredId, in: db)
+        }
+
+        try updateEntityStats(in: db)
+        ArtistParser.setLibraryArtists(try artistNamesByRole(in: db))
+
+        return ArtistUnmergeResult(restoredName: alias.displayName, trackCount: changedTracks.count)
+    }
+
+    /// Rewrites each role of the track whose tag names the restored artist. Other roles are left alone.
+    private func restoreCredits(of track: FullTrack, to restoredName: String, in db: Database) throws -> Bool {
+        guard let trackId = track.trackId else { return false }
+
+        let fields: [(role: String, value: String?)] = [
+            (TrackArtist.Role.artist, track.artist == "Unknown Artist" ? nil : track.artist),
+            (TrackArtist.Role.composer, track.composer == "Unknown Composer" ? nil : track.composer),
+            (TrackArtist.Role.albumArtist, resolvedAlbumArtistField(for: track))
+        ]
+
+        var changed = false
+        for (role, value) in fields {
+            guard let value, !value.isEmpty,
+                  parsedNames(value, role: role).contains(restoredName) else { continue }
+            try TrackArtist
+                .filter(TrackArtist.Columns.trackId == trackId && TrackArtist.Columns.role == role)
+                .deleteAll(db)
+            try processArtistsForField(value, trackId: trackId, role: role, in: db)
+            changed = true
+        }
+        return changed
+    }
+
+    private func parsedNames(_ field: String, role: String) -> Set<String> {
+        Set(ArtistParser.parse(field, role: role).map { ArtistParser.normalizeArtistName($0) })
+    }
+
+    private func isFiledUnder(_ track: FullTrack, _ artistName: String) -> Bool {
+        primaryAlbumArtistName(for: track).map { ArtistParser.normalizeArtistName($0) } == artistName
+    }
+
+    private func restoreAlbumCredits(
+        for changedTracks: [FullTrack],
+        canonical: (id: Int64, name: String),
+        restored: (id: Int64, name: String),
+        in db: Database
+    ) throws {
+        for albumId in Set(changedTracks.compactMap(\.albumId)) {
+            let tracks = try FullTrack.filter(FullTrack.Columns.albumId == albumId).fetchAll(db)
+            var affected: Set<Int64> = [albumId]
+
+            // An album holding both artists' own tracks (a rescan after the merge can put
+            // them together) is split, as a fresh scan would have kept them apart.
+            let movers = tracks.filter { isFiledUnder($0, restored.name) }
+            let isCanonicalAlbum = try AlbumArtist
+                .filter(AlbumArtist.Columns.albumId == albumId)
+                .filter(AlbumArtist.Columns.artistId == canonical.id)
+                .filter(AlbumArtist.Columns.role == AlbumArtist.Role.primary)
+                .fetchCount(db) > 0
+            if isCanonicalAlbum && tracks.contains(where: { isFiledUnder($0, canonical.name) }) {
+                let coverId = try ArtworkStore.albumArtworkId(albumId, in: db)
+                for var track in movers {
+                    try processTrackAlbum(&track, in: db)
+                    guard let trackId = track.trackId, let target = track.albumId, target != albumId else { continue }
+                    try FullTrack
+                        .filter(FullTrack.Columns.trackId == trackId)
+                        .updateAll(db, FullTrack.Columns.albumId.set(to: target))
+                    if let coverId {
+                        try Album
+                            .filter(Album.Columns.id == target && Album.Columns.artworkId == nil)
+                            .updateAll(db, Album.Columns.artworkId.set(to: coverId))
+                    }
+                    affected.insert(target)
+                }
+            }
+
+            for id in affected {
+                try settleAlbumCredits(albumId: id, canonical: canonical, restored: restored, in: db)
+            }
+        }
+    }
+
+    /// Adjusts only the two artists' rows, keeping credits an album merge may have added.
+    private func settleAlbumCredits(
+        albumId: Int64,
+        canonical: (id: Int64, name: String),
+        restored: (id: Int64, name: String),
+        in db: Database
+    ) throws {
+        let tracks = try FullTrack.filter(FullTrack.Columns.albumId == albumId).fetchAll(db)
+        func isCredited(_ name: String) -> Bool {
+            tracks.contains {
+                isFiledUnder($0, name) || parsedNames($0.artist, role: TrackArtist.Role.artist).contains(name)
+            }
+        }
+        guard isCredited(restored.name) else { return }
+
+        let rows = try AlbumArtist.filter(AlbumArtist.Columns.albumId == albumId).fetchAll(db)
+        let canonicalRows = rows.filter { $0.artistId == canonical.id }
+        let hasRestored = rows.contains { $0.artistId == restored.id }
+
+        if !canonicalRows.isEmpty && !isCredited(canonical.name) {
+            try db.execute(
+                sql: "UPDATE OR IGNORE album_artists SET artist_id = ? WHERE album_id = ? AND artist_id = ?",
+                arguments: [restored.id, albumId, canonical.id]
+            )
+            try AlbumArtist
+                .filter(AlbumArtist.Columns.albumId == albumId && AlbumArtist.Columns.artistId == canonical.id)
+                .deleteAll(db)
+            return
+        }
+
+        let next = (rows.map(\.position).max() ?? -1) + 1
+        if let primary = canonicalRows.first(where: { $0.role == AlbumArtist.Role.primary }),
+           tracks.contains(where: { isFiledUnder($0, restored.name) }),
+           !tracks.contains(where: { isFiledUnder($0, canonical.name) }) {
+            // The album was the restored artist's; the canonical one only appears on it.
+            try AlbumArtist
+                .filter(AlbumArtist.Columns.albumId == albumId)
+                .filter([canonical.id, restored.id].contains(AlbumArtist.Columns.artistId))
+                .deleteAll(db)
+            try AlbumArtist(
+                albumId: albumId,
+                artistId: restored.id,
+                role: AlbumArtist.Role.primary,
+                position: primary.position
+            ).insert(db)
+            try AlbumArtist(
+                albumId: albumId,
+                artistId: canonical.id,
+                role: AlbumArtist.Role.featured,
+                position: next
+            ).insert(db)
+        } else if !hasRestored {
+            try AlbumArtist(
+                albumId: albumId,
+                artistId: restored.id,
+                role: AlbumArtist.Role.featured,
+                position: next
+            ).insert(db)
+        }
+    }
+
+    private func isUncredited(_ artistId: Int64, in db: Database) throws -> Bool {
+        let tracks = try TrackArtist.filter(TrackArtist.Columns.artistId == artistId).fetchCount(db)
+        let albums = try AlbumArtist.filter(AlbumArtist.Columns.artistId == artistId).fetchCount(db)
+        return tracks == 0 && albums == 0
+    }
+
+    private func removeArtistIfUncredited(_ artistId: Int64, in db: Database) throws {
+        guard try isUncredited(artistId, in: db) else { return }
+        try Artist.filter(Artist.Columns.id == artistId).deleteAll(db)
+    }
+
+    /// Unmerging the old name of a renamed artist can leave the new name with nothing. Its
+    /// picture, bio and pins then follow the tracks back.
+    private func foldEmptiedRename(canonicalId: Int64, into restoredId: Int64, in db: Database) throws {
+        let otherAliases = try ArtistAlias
+            .filter(ArtistAlias.Columns.canonicalArtistId == canonicalId)
+            .fetchCount(db)
+        guard otherAliases == 0, try isUncredited(canonicalId, in: db),
+              let canonical = try Artist.fetchOne(db, key: canonicalId),
+              let restored = try Artist.fetchOne(db, key: restoredId) else { return }
+
+        try carryOverArtistMetadata(winnerId: restoredId, loserIds: [canonicalId], in: db)
+        try reconcileArtistPins(loserNames: [], oldName: canonical.name, newName: restored.name, in: db)
+        try Artist.filter(Artist.Columns.id == canonicalId).deleteAll(db)
+    }
+
     // MARK: - Album Merge
 
     @discardableResult

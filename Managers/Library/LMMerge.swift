@@ -29,6 +29,45 @@ extension LibraryManager {
         }
     }
 
+    // MARK: - Unmerge
+
+    func refreshMergedArtistNames() {
+        let databaseManager = databaseManager
+        Task {
+            let names = await Task.detached { databaseManager.getMergedArtistNames() }.value
+            await MainActor.run { mergedArtistNames = names }
+        }
+    }
+
+    @MainActor
+    func unmergeArtist(named mergedName: String) async {
+        do {
+            let result = try await databaseManager.unmergeArtist(mergedName: mergedName)
+            await refreshAfterMerge()
+            NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
+            NotificationManager.shared.addMessage(
+                .info,
+                String(localized: "Unmerged \(result.restoredName)")
+            )
+        } catch {
+            Logger.error("Unmerge failed: \(error)")
+            NotificationManager.shared.addMessage(
+                .error,
+                String(localized: "Unmerge failed: \(error.localizedDescription)")
+            )
+        }
+    }
+
+    private func unmergeMenuItem(forArtist name: String) -> ContextMenuItem? {
+        guard let merged = mergedArtistNames[name], !merged.isEmpty else { return nil }
+        let items: [ContextMenuItem] = merged.map { mergedName in
+            .button(title: mergedName, role: nil) {
+                Task { await self.unmergeArtist(named: mergedName) }
+            }
+        }
+        return .menu(title: String(localized: "Unmerge"), items: items)
+    }
+
     // MARK: - Context Menu Items
 
     /// Pin + (when mergeable) "Merge with…" items for a Home-grid entity.
@@ -38,6 +77,9 @@ extension LibraryManager {
             items.append(releaseTypeMenuItem(title: album.name, albumId: album.albumId))
         }
         if let merge = createMergeContextMenuItem(for: entity) { items.append(merge) }
+        if entity is ArtistEntity, let unmerge = unmergeMenuItem(forArtist: entity.name) {
+            items.append(unmerge)
+        }
         return items
     }
 
@@ -50,6 +92,10 @@ extension LibraryManager {
         }
         if let merge = createMergeContextMenuItem(filterType: filterType, filterValue: filterValue, albumId: albumId) {
             items.append(merge)
+        }
+        if [.artists, .albumArtists, .composers].contains(filterType),
+           let unmerge = unmergeMenuItem(forArtist: filterValue) {
+            items.append(unmerge)
         }
         return items
     }

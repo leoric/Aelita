@@ -78,6 +78,8 @@ class LibraryManager: ObservableObject {
     @Published internal var cachedArtistEntities: [ArtistEntity] = []
     @Published internal var cachedAlbumEntities: [AlbumEntity] = []
     @Published internal var entitiesLoaded = false
+    /// Merged-away artist names by the artist holding them, for the Unmerge menu.
+    @Published internal var mergedArtistNames: [String: [String]] = [:]
     @Published private(set) var totalTrackCount: Int = 0
     @Published private(set) var artistCount: Int = 0
     @Published private(set) var albumCount: Int = 0
@@ -414,6 +416,7 @@ class LibraryManager: ObservableObject {
 
         // The old items stay until the new ones arrive, so views don't query on the main thread.
         startLibraryCategoriesLoad()
+        refreshMergedArtistNames()
     }
 
     /// Helper method to fetch items from database
@@ -528,6 +531,7 @@ class LibraryManager: ObservableObject {
             albumCount = 0
             cachedArtistEntities.removeAll()
             cachedAlbumEntities.removeAll()
+            mergedArtistNames.removeAll()
             entitiesLoaded = false
             // Static parser state outlives the database, so drop the deleted library's names
             ArtistParser.setLibraryArtists([:])

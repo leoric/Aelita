@@ -356,6 +356,129 @@ extension SharedState {
         }
     }
 
+    // MARK: - Unmerge
+
+    @Suite("Artist unmerge")
+    struct ArtistUnmergeTests {
+        private func credits(_ library: TestLibrary, track: Int64, role: String = "artist") throws -> [String] {
+            try library.queue.read { db in
+                try String.fetchAll(db, sql: """
+                    SELECT a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
+                    WHERE ta.track_id = ? AND ta.role = ? ORDER BY ta.position
+                    """, arguments: [track, role])
+            }
+        }
+
+        private func albumCredits(_ library: TestLibrary, album: Int64) throws -> [String] {
+            try library.queue.read { db in
+                try String.fetchAll(db, sql: """
+                    SELECT a.name || ':' || aa.role FROM album_artists aa JOIN artists a ON a.id = aa.artist_id
+                    WHERE aa.album_id = ? ORDER BY aa.position
+                    """, arguments: [album])
+            }
+        }
+
+        /// One track and one album each for a "Winner Band" and another artist.
+        private func makeSetup(
+            otherName: String = "Loser Band"
+        ) throws -> (library: TestLibrary, tracks: [Int64], albums: [Int64]) {
+            ArtistParser.setLibraryArtists([:])
+            let library = try TestLibrary.withoutSeededData()
+            var tracks: [Int64] = []
+            var albums: [Int64] = []
+            for name in ["Winner Band", otherName] {
+                let artist = try library.addArtist(name)
+                let album = try library.addAlbum("\(name) Album", totalTracks: 1)
+                let track = try library.addTrack("\(name) Song", album: "\(name) Album", albumId: album, artist: name)
+                try library.linkTrack(track, to: artist)
+                try library.linkTrack(track, to: artist, role: "album_artist")
+                try library.linkAlbum(album, to: artist)
+                tracks.append(track)
+                albums.append(album)
+            }
+            return (library, tracks, albums)
+        }
+
+        @Test("merge then unmerge restores track and album credits and forgets the alias")
+        func roundTrip() async throws {
+            let (library, tracks, albums) = try makeSetup()
+            try await library.manager.mergeArtists(winnerName: "Winner Band", loserNames: ["Loser Band"], newName: nil)
+            #expect(library.manager.getMergedArtistNames() == ["Winner Band": ["Loser Band"]])
+
+            let result = try await library.manager.unmergeArtist(mergedName: "Loser Band")
+
+            #expect(result.trackCount == 1)
+            #expect(try credits(library, track: tracks[0]) == ["Winner Band"])
+            #expect(try credits(library, track: tracks[1]) == ["Loser Band"])
+            #expect(try credits(library, track: tracks[1], role: "album_artist") == ["Loser Band"])
+            #expect(try albumCredits(library, album: albums[0]) == ["Winner Band:primary"])
+            #expect(try albumCredits(library, album: albums[1]) == ["Loser Band:primary"])
+            #expect(library.manager.getMergedArtistNames().isEmpty)
+        }
+
+        @Test("a restored name containing a separator is not split")
+        func separatorName() async throws {
+            let (library, tracks, _) = try makeSetup(otherName: "Salt & Pepper")
+            try await library.manager.mergeArtists(winnerName: "Winner Band", loserNames: ["Salt & Pepper"], newName: nil)
+
+            try await library.manager.unmergeArtist(mergedName: "Salt & Pepper")
+
+            #expect(try credits(library, track: tracks[1]) == ["Salt & Pepper"])
+        }
+
+        @Test("an album that collected both artists' tracks is split")
+        func sharedAlbum() async throws {
+            let (library, _, albums) = try makeSetup()
+            try await library.manager.mergeArtists(winnerName: "Winner Band", loserNames: ["Loser Band"], newName: nil)
+            let added = try library.addTrack(
+                "Added later", album: "Winner Band Album", albumId: albums[0], artist: "Loser Band"
+            )
+            let winnerId = try library.scalar("SELECT id FROM artists WHERE name = 'Winner Band'")
+            try library.linkTrack(added, to: Int64(winnerId))
+
+            try await library.manager.unmergeArtist(mergedName: "Loser Band")
+
+            let target = try library.scalar("SELECT album_id FROM tracks WHERE id = ?", [added])
+            #expect(target != Int(albums[0]))
+            #expect(try albumCredits(library, album: Int64(target)) == ["Loser Band:primary"])
+            #expect(try albumCredits(library, album: albums[0]) == ["Winner Band:primary"])
+        }
+
+        @Test("unmerging the old name of a renamed artist brings the name back")
+        func rename() async throws {
+            let (library, tracks, _) = try makeSetup()
+            try await library.manager.mergeArtists(winnerName: "Winner Band", loserNames: [], newName: "Better Name")
+
+            try await library.manager.unmergeArtist(mergedName: "Winner Band")
+
+            #expect(try credits(library, track: tracks[0]) == ["Winner Band"])
+            #expect(try library.scalar("SELECT COUNT(*) FROM artists WHERE name = 'Better Name'") == 0)
+        }
+
+        @Test("a name that no tag mentions any more leaves no empty artist")
+        func staleAlias() async throws {
+            let (library, tracks, _) = try makeSetup()
+            try await library.manager.mergeArtists(winnerName: "Winner Band", loserNames: ["Loser Band"], newName: nil)
+            try library.dbWrite { db in
+                try db.execute(sql: "UPDATE tracks SET artist = 'Winner Band' WHERE id = ?", arguments: [tracks[1]])
+            }
+
+            let result = try await library.manager.unmergeArtist(mergedName: "Loser Band")
+
+            #expect(result.trackCount == 0)
+            #expect(try library.scalar("SELECT COUNT(*) FROM artists") == 1)
+        }
+
+        @Test("unmerging an unknown name is an error")
+        func unknownName() async throws {
+            let library = try TestLibrary.withoutSeededData()
+
+            await #expect(throws: EntityMergeError.self) {
+                try await library.manager.unmergeArtist(mergedName: "Nobody")
+            }
+        }
+    }
+
     // MARK: - Albums
 
     @Suite("Album merge")

@@ -533,6 +533,15 @@ extension DatabaseManager {
     /// nil means the read failed, which callers must not treat as a library with no artists:
     /// installing an empty lookup silently re-enables blind separator splitting.
     func getArtistNamesByRole() -> [String: [String: String]]? {
+        do {
+            return try dbQueue.read { db in try self.artistNamesByRole(in: db) }
+        } catch {
+            Logger.error("Failed to get artist names by role: \(error)")
+            return nil
+        }
+    }
+
+    func artistNamesByRole(in db: Database) throws -> [String: [String: String]] {
         // DISTINCT because the join is per track-artist link; without it a large library returns
         // a row per track. The two halves can't collide: a merged-away name is deleted from
         // `artists` as its alias is written, and `artists.normalized_name` is unique.
@@ -547,22 +556,15 @@ extension DatabaseManager {
             JOIN track_artists ta ON ta.artist_id = a.id
             """
 
-        do {
-            return try dbQueue.read { db in
-                var namesByRole: [String: [String: String]] = [:]
+        var namesByRole: [String: [String: String]] = [:]
 
-                for row in try Row.fetchAll(db, sql: sql) {
-                    let role: String = row["role"]
-                    let lookup: String = row["lookup"]
-                    namesByRole[role, default: [:]][lookup] = row["canonical"]
-                }
-
-                return namesByRole
-            }
-        } catch {
-            Logger.error("Failed to get artist names by role: \(error)")
-            return nil
+        for row in try Row.fetchAll(db, sql: sql) {
+            let role: String = row["role"]
+            let lookup: String = row["lookup"]
+            namesByRole[role, default: [:]][lookup] = row["canonical"]
         }
+
+        return namesByRole
     }
 
     // MARK: - Quick Count Methods
