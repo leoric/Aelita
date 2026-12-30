@@ -306,6 +306,10 @@ struct ContentView: View {
             .onChange(of: libraryManager.showingConsolidateSheet) { _, showing in
                 if showing { showingSettings = false }
             }
+            // The progress overlay is in Settings, so a run started from the menu has to open it.
+            .onChange(of: libraryManager.isConsolidating) { _, consolidating in
+                if consolidating { showingSettings = true }
+            }
     }
 
     private var newPlaylistSheet: some View {

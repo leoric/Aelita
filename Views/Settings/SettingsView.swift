@@ -83,6 +83,10 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 650, height: 745)
+        // Set here, as a notification sent while the sheet is still opening would be lost.
+        .onAppear {
+            if libraryManager.isConsolidating { selectedTab = .library }
+        }
         // Closing the sheet would hide the progress overlay while the task keeps running.
         .interactiveDismissDisabled(isDismissBlocked)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SettingsSelectTab"))) { notification in
@@ -95,7 +99,7 @@ struct SettingsView: View {
     /// The Library tab covers itself with a modal overlay while it refreshes or writes to files.
     private var isDismissBlocked: Bool {
         selectedTab == .library && (libraryManager.isScanning || libraryManager.isWritingStatistics
-            || libraryManager.isGeneratingReplayGain)
+            || libraryManager.isConsolidating || libraryManager.isGeneratingReplayGain)
     }
     
     private var tabbedButtonStyle: TabbedButtonStyle {
