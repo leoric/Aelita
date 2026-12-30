@@ -8,7 +8,9 @@ struct ListenSession {
 
     let track: Track
     /// Identifies this listen's playback history entry.
-    let historyKey = UUID()
+    private(set) var historyKey = UUID()
+    /// Set when this listen continues a history entry from an earlier launch.
+    private(set) var historyStartedAt: Date?
     /// The last sampled playback position.
     private(set) var position: TimeInterval = 0
     /// The position last written to playback history; nil until there is an entry.
@@ -23,6 +25,14 @@ struct ListenSession {
     init(track: Track, entryId: AudioEntryId) {
         self.track = track
         self.entryId = entryId
+    }
+
+    /// Takes over the history entry written before the app was relaunched.
+    mutating func continueHistory(key: UUID, startedAt: Date) {
+        historyKey = key
+        historyStartedAt = startedAt
+        // Marks the entry as existing, and far enough behind that the first sample saves it.
+        savedHistoryPosition = -.greatestFiniteMagnitude
     }
 
     /// The same listen, continuing under another engine entry.

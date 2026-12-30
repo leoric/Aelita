@@ -19,7 +19,11 @@ extension PlaybackManager {
         } else {
             let wasCounted = position > 0 && track.trackId != nil
                 && UserDefaults.standard.object(forKey: Self.countedTrackKey) as? Int64 == track.trackId
+            let history = position > 0 ? storedHistoryEntry(for: track) : nil
             newListen(of: track, entryId: entryId)
+            if let history {
+                listenSession?.continueHistory(key: history.key, startedAt: history.playedAt)
+            }
             if wasCounted { markCounted(track, entryId: entryId) }
         }
         scrobbleManager?.trackStarted(track)
@@ -27,6 +31,7 @@ extension PlaybackManager {
 
     func newListen(of track: Track, entryId: AudioEntryId) {
         savePlayHistory(force: true)
+        forgetHistoryEntry()
         listenSession = ListenSession(track: track, entryId: entryId)
         countedEntryIds.remove(entryId)
         UserDefaults.standard.removeObject(forKey: Self.countedTrackKey)
@@ -46,6 +51,7 @@ extension PlaybackManager {
         // A finished play must not mark the next one after a relaunch.
         if listenSession?.entryId == entryId {
             UserDefaults.standard.removeObject(forKey: Self.countedTrackKey)
+            forgetHistoryEntry()
         }
     }
 
