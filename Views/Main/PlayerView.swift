@@ -203,10 +203,10 @@ struct PlayerView: View {
             followPlaybackButton
             volumeControl
             lyricsButton
+            queueButton
             if playHistoryEnabled {
                 historyButton
             }
-            queueButton
             miniPlayerButton
             immersiveButton
         }
