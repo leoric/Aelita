@@ -32,6 +32,10 @@ class LibraryManager: ObservableObject {
     @Published var isConsolidating: Bool = false
     /// Progress text shown while consolidating, such as "120 of 3400 files".
     @Published var consolidationStatus: String = ""
+    /// Set by the File menu to show the consolidation preview over the main window.
+    @Published var showingConsolidateSheet = false
+    /// True while a long job is running that library maintenance must wait for.
+    var isLibraryBusy: Bool { isScanning || isConsolidating || isGeneratingReplayGain }
     /// Set when a consolidation ends; the Library settings tab flashes its consolidate row.
     @Published var lastConsolidationOutcome: LibraryRefreshOutcome?
     /// Set when optimizing the database ends; the Library settings tab flashes its optimize row.

@@ -296,6 +296,16 @@ struct ContentView: View {
                 AutoMergeAlbumsSheet(request: request)
                     .environmentObject(libraryManager)
             }
+            .sheet(isPresented: $libraryManager.showingConsolidateSheet) {
+                ConsolidateLibrarySheet(libraryManager: libraryManager)
+            }
+            // The menu can ask for these while Settings, itself a sheet, is in the way.
+            .onChange(of: libraryManager.pendingAutoAlbumMerge?.id) { _, id in
+                if id != nil { showingSettings = false }
+            }
+            .onChange(of: libraryManager.showingConsolidateSheet) { _, showing in
+                if showing { showingSettings = false }
+            }
     }
 
     private var newPlaylistSheet: some View {

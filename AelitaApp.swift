@@ -236,6 +236,7 @@ extension AelitaApp {
                 addFolderMenuItem()
                 refreshLibraryMenuItem()
                 mergeDuplicateAlbumsMenuItem()
+                consolidateLibraryMenuItem()
 
                 Divider()
 
@@ -341,10 +342,23 @@ extension AelitaApp {
 
     private func mergeDuplicateAlbumsMenuItem() -> some View {
         Button {
+            // Checked here, not with `.disabled`: menus don't observe the library.
+            guard !appCoordinator.libraryManager.isLibraryBusy else { return NSSound.beep() }
             appCoordinator.libraryManager.requestAutoAlbumMerge()
         } label: {
             Text("Merge Duplicate Albums…")
         }
+        .keyboardShortcut("m", modifiers: [.command, .option, .control])
+    }
+
+    private func consolidateLibraryMenuItem() -> some View {
+        Button {
+            guard !appCoordinator.libraryManager.isLibraryBusy else { return NSSound.beep() }
+            appCoordinator.libraryManager.showingConsolidateSheet = true
+        } label: {
+            Text("Consolidate Library…")
+        }
+        .keyboardShortcut("c", modifiers: [.command, .option, .control])
     }
 
     private func importFromPetrichorMenuItem() -> some View {
