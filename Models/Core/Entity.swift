@@ -186,7 +186,6 @@ struct AlbumEntity: StoredArtworkEntity {
         self.releaseType = releaseType
         self.isReleaseTypeManual = isReleaseTypeManual
     }
-
 }
 
 /// Entities whose artwork may still be in the database.

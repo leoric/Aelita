@@ -510,7 +510,7 @@ extension EntityDetailView {
         }
     }
 
-    private nonisolated static func fetchTracks(
+    nonisolated private static func fetchTracks(
         for entity: any Entity,
         pinnedItem: PinnedItem?,
         from database: DatabaseManager

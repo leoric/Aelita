@@ -245,7 +245,7 @@ extension DatabaseManager {
 
     /// Whether tracks of this release type belong on the album. An album without tracks takes any.
     private func isAlbum(_ album: Album, holding releaseType: ReleaseType, in db: Database) throws -> Bool {
-        let tags = try Optional<String>.fetchAll(
+        let tags = try String?.fetchAll(
             db,
             sql: "SELECT DISTINCT json_extract(extended_metadata, '$.releaseType') FROM tracks WHERE album_id = ?",
             arguments: [album.id]
