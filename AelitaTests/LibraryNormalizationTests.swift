@@ -351,6 +351,45 @@ extension SharedState {
             return track
         }
 
+        /// Stores a track with a release type tag and files it under its album, as a scan would.
+        private func file(_ library: TestLibrary, _ title: String, releaseType: String?) throws -> Int64? {
+            var track = try library.insertFullTrack(title, artist: "Alpha", album: "Foo")
+            track.extendedMetadata?.releaseType = releaseType
+            try library.dbWrite { db in
+                try library.manager.processTrackAlbum(&track, in: db)
+                try track.update(db)
+            }
+            return track.albumId
+        }
+
+        @Test("a single and an album sharing a title and artist stay separate")
+        func releaseTypesSeparateAlbums() throws {
+            let library = try TestLibrary()
+            let single = try file(library, "Foo", releaseType: "single")
+            let album = try file(library, "Foo", releaseType: nil)
+
+            #expect(single != album)
+            #expect(try file(library, "B-side", releaseType: "single") == single)
+            #expect(try file(library, "Deep Cut", releaseType: "album") == album)
+        }
+
+        @Test("an already mixed album is split, keeping its id for the album tracks")
+        func splitsMixedAlbum() throws {
+            let library = try TestLibrary()
+            let mixed = try #require(try library.albumId("Foo", artist: "Alpha"))
+            for (title, tag) in [("Foo", "single"), ("Intro", "album")] {
+                var track = try library.insertFullTrack(title, artist: "Alpha", album: "Foo", albumId: mixed)
+                track.extendedMetadata?.releaseType = tag
+                try library.dbWrite { db in try track.update(db) }
+            }
+
+            try library.dbWrite { db in try DatabaseManager.splitMixedReleaseAlbums(in: db) }
+
+            #expect(try library.scalar("SELECT COUNT(*) FROM albums") == 2)
+            #expect(try library.scalar("SELECT COUNT(*) FROM album_artists") == 2)
+            #expect(try library.strings("SELECT title FROM tracks WHERE album_id = ?", [mixed]) == ["Intro"])
+        }
+
         @Test("a track with no album, or the placeholder, is not given one")
         func noAlbum() throws {
             let library = try TestLibrary()

@@ -378,6 +378,11 @@ enum DatabaseMigrator {
             try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_tracks_path_nocase ON tracks(path COLLATE NOCASE)")
         }
 
+        migrator.registerMigration("v23_split_releases_by_type") { db in
+            // An album and a single with the same title and artist used to share one album row.
+            try DatabaseManager.splitMixedReleaseAlbums(in: db)
+        }
+
         // Add new migrations here as: migrator.registerMigration("v21_description") { db in ... }
 
         return migrator

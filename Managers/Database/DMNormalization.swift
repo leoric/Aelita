@@ -150,8 +150,15 @@ extension DatabaseManager {
 
     // MARK: - Album Management
 
-    /// Find or create an album with better duplicate prevention
-    func findOrCreateAlbum(_ title: String, albumArtist: String?, in db: Database, cache: ScanLookupCache? = nil) throws -> Album {
+    /// Find or create an album with better duplicate prevention. A title and artist can name several
+    /// releases (an album and its title single), so the release type is part of the identity.
+    func findOrCreateAlbum(
+        _ title: String,
+        albumArtist: String?,
+        releaseType: ReleaseType = .album,
+        in db: Database,
+        cache: ScanLookupCache? = nil
+    ) throws -> Album {
         let normalizedTitle = Album.normalizeTitle(title)
         let normalizedArtistName = albumArtist.flatMap { artist in
             (!artist.isEmpty && artist != "Unknown Artist") ? ArtistParser.normalizeArtistName(artist) : nil
@@ -159,14 +166,15 @@ extension DatabaseManager {
 
         // Check cache first
         let cacheKey = ScanLookupCache.albumKey(normalizedTitle, normalizedArtistName)
-        if let cached = cache?.albums[cacheKey] {
+        let typedCacheKey = "\(cacheKey)|\(releaseType.rawValue)"
+        if let cached = cache?.albums[typedCacheKey] {
             return cached
         }
 
         // Resolve a merged-away album to its canonical album via alias (see DMMerge).
         if let alias = try AlbumAlias.filter(AlbumAlias.Columns.normalizedKey == cacheKey).fetchOne(db),
            let canonical = try Album.fetchOne(db, key: alias.canonicalAlbumId) {
-            cache?.albums[cacheKey] = canonical
+            cache?.albums[typedCacheKey] = canonical
             return canonical
         }
 
@@ -191,8 +199,9 @@ extension DatabaseManager {
                 if let existingAlbum = try Album
                     .filter(Album.Columns.normalizedTitle == normalizedTitle)
                     .filter(albumIdsWithArtist.contains(Album.Columns.id))
-                    .fetchOne(db) {
-                    cache?.albums[cacheKey] = existingAlbum
+                    .fetchAll(db)
+                    .first(where: { try isAlbum($0, holding: releaseType, in: db) }) {
+                    cache?.albums[typedCacheKey] = existingAlbum
                     return existingAlbum
                 }
             }
@@ -205,8 +214,9 @@ extension DatabaseManager {
                 .fetchSet(db)
             if let existingAlbum = try query
                 .filter(!albumIdsWithPrimaryArtist.contains(Album.Columns.id))
-                .fetchOne(db) {
-                cache?.albums[cacheKey] = existingAlbum
+                .fetchAll(db)
+                .first(where: { try isAlbum($0, holding: releaseType, in: db) }) {
+                cache?.albums[typedCacheKey] = existingAlbum
                 return existingAlbum
             }
         }
@@ -229,8 +239,20 @@ extension DatabaseManager {
             }
         }
 
-        cache?.albums[cacheKey] = album
+        cache?.albums[typedCacheKey] = album
         return album
+    }
+
+    /// Whether tracks of this release type belong on the album. An album without tracks takes any.
+    private func isAlbum(_ album: Album, holding releaseType: ReleaseType, in db: Database) throws -> Bool {
+        let tags = try Optional<String>.fetchAll(
+            db,
+            sql: "SELECT DISTINCT json_extract(extended_metadata, '$.releaseType') FROM tracks WHERE album_id = ?",
+            arguments: [album.id]
+        )
+        return tags.isEmpty || tags.contains { tag in
+            ReleaseType.resolve(override: nil, tag: tag, title: album.title) == releaseType
+        }
     }
 
     /// The artist a track's album is filed under: the album-artist tag, else "Various Artists"
@@ -255,7 +277,11 @@ extension DatabaseManager {
 
         let albumArtistName = primaryAlbumArtistName(for: track)
 
-        let album = try findOrCreateAlbum(track.album, albumArtist: albumArtistName, in: db, cache: cache)
+        let releaseType = ReleaseType.resolve(override: nil, tag: track.extendedMetadata?.releaseType, title: track.album)
+
+        let album = try findOrCreateAlbum(
+            track.album, albumArtist: albumArtistName, releaseType: releaseType, in: db, cache: cache
+        )
         track.albumId = album.id
 
         // Update album metadata if we have more info
@@ -401,6 +427,90 @@ extension DatabaseManager {
 
         // The replaced cover may now be unused by anything else.
         try ArtworkStore.releaseIfUnused(existingId, in: db)
+    }
+
+    // MARK: - Release Type Splitting
+
+    /// Separates releases that were filed as one album because they share a title and artist.
+    /// Albums the user merged into (those with an alias) are left alone.
+    static func splitMixedReleaseAlbums(in db: Database) throws {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT t.id, t.album_id, t.track_artwork_id, a.title,
+                   json_extract(t.extended_metadata, '$.releaseType') AS release_tag
+            FROM tracks t
+            JOIN albums a ON a.id = t.album_id
+            WHERE a.id NOT IN (SELECT canonical_album_id FROM album_aliases)
+            """)
+
+        for (albumId, tracks) in Dictionary(grouping: rows, by: { $0["album_id"] as Int64 }) {
+            let kinds = Dictionary(grouping: tracks) { row in
+                ReleaseType.resolve(override: nil, tag: row["release_tag"], title: row["title"])
+            }
+            guard kinds.count > 1 else { continue }
+
+            // The existing row (and its pins) stays with the longest kind of release.
+            let ordered = ReleaseType.allCases.filter { kinds[$0] != nil }
+            let originalCover = try Int64.fetchOne(
+                db, sql: "SELECT artwork_id FROM albums WHERE id = ?", arguments: [albumId]
+            )
+
+            for (index, kind) in ordered.enumerated() {
+                let members = kinds[kind] ?? []
+                var targetId = albumId
+
+                if index > 0 {
+                    targetId = try duplicateAlbum(albumId, in: db)
+                    for row in members {
+                        try db.execute(
+                            sql: "UPDATE tracks SET album_id = ? WHERE id = ?",
+                            arguments: [targetId, row["id"] as Int64]
+                        )
+                    }
+                }
+
+                // Tracks that all override the shared cover had their own release's cover.
+                let covers = members.map { $0["track_artwork_id"] as Int64? }
+                if let cover = covers.first ?? nil, covers.allSatisfy({ $0 != nil }), cover != originalCover {
+                    try db.execute(sql: "UPDATE albums SET artwork_id = ? WHERE id = ?", arguments: [cover, targetId])
+                    try db.execute(
+                        sql: "UPDATE tracks SET track_artwork_id = NULL WHERE album_id = ? AND track_artwork_id = ?",
+                        arguments: [targetId, cover]
+                    )
+                }
+
+                try db.execute(
+                    sql: """
+                        UPDATE albums
+                        SET total_tracks = (SELECT COUNT(*) FROM tracks WHERE album_id = ? AND is_duplicate = 0)
+                        WHERE id = ?
+                        """,
+                    arguments: [targetId, targetId]
+                )
+            }
+        }
+
+        try db.execute(sql: """
+            UPDATE artists
+            SET total_albums = (SELECT COUNT(DISTINCT album_id) FROM album_artists WHERE artist_id = artists.id)
+            """)
+    }
+
+    /// Copies an album row and its artist credits, without the manual release type.
+    private static func duplicateAlbum(_ albumId: Int64, in db: Database) throws -> Int64 {
+        let columns = try db.columns(in: "albums").map(\.name).filter { $0 != "id" }.joined(separator: ", ")
+        try db.execute(
+            sql: "INSERT INTO albums (\(columns)) SELECT \(columns) FROM albums WHERE id = ?",
+            arguments: [albumId]
+        )
+        let newId = db.lastInsertedRowID
+        try db.execute(sql: "UPDATE albums SET album_type = NULL WHERE id = ?", arguments: [newId])
+
+        let credits = try AlbumArtist.filter(AlbumArtist.Columns.albumId == albumId).fetchAll(db)
+        for credit in credits {
+            try AlbumArtist(albumId: newId, artistId: credit.artistId, role: credit.role, position: credit.position)
+                .insert(db)
+        }
+        return newId
     }
 
     // MARK: - Genre Management

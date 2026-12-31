@@ -21,6 +21,17 @@ private func info(
     )
 }
 
+@Suite("Automated album merge release types")
+struct AlbumAutoMergeReleaseTypeTests {
+    @Test("a single is not merged into the album of the same name")
+    func differentReleaseTypes() {
+        var single = info(2, artist: "Band")
+        single.releaseType = .single
+
+        #expect(AlbumAutoMerge.groups(from: [info(1, artist: "Band"), single]).isEmpty)
+    }
+}
+
 @Suite("Automated album merge grouping")
 struct AlbumAutoMergeGroupingTests {
     @Test("albums with the same title and artist are grouped, the larger one wins")

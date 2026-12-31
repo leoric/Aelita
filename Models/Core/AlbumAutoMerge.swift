@@ -14,6 +14,8 @@ struct AlbumMergeInfo: Equatable {
     let trackCount: Int
     /// True when the album has tracks and every one of them carries the compilation flag.
     let isEntirelyCompilation: Bool
+    /// Releases of different types are different releases, whatever their titles say.
+    var releaseType: ReleaseType = .album
 }
 
 /// Why an album was grouped with the album it would be merged into.
@@ -43,7 +45,7 @@ struct AutoAlbumMergeRequest: Identifiable, Equatable {
 }
 
 enum AlbumAutoMerge {
-    /// Two albums are merge candidates when their titles match and either
+    /// Two albums are merge candidates when their titles and release types match and either
     /// 1. their primary album artists match, or
     /// 2. every track on both albums is part of a compilation.
     ///
@@ -51,9 +53,9 @@ enum AlbumAutoMerge {
     /// with the most tracks (ties: lowest id) is the one the others merge into.
     static func groups(from albums: [AlbumMergeInfo]) -> [AlbumAutoMergeGroup] {
         let unknownTitle = LibraryFilterType.albums.unknownPlaceholder
-        var byTitle: [String: [AlbumMergeInfo]] = [:]
+        var byTitle: [[String]: [AlbumMergeInfo]] = [:]
         for album in albums where !album.normalizedTitle.isEmpty && album.title != unknownTitle {
-            byTitle[album.normalizedTitle, default: []].append(album)
+            byTitle[[album.normalizedTitle, album.releaseType.rawValue], default: []].append(album)
         }
 
         var result: [AlbumAutoMergeGroup] = []

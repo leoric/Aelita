@@ -643,6 +643,7 @@ extension DatabaseManager {
     /// albums that look the same on screen are compared as the same. Counts come from the joined
     /// tracks, since `albums.total_tracks` drifts.
     func getAlbumAutoMergeInfo() -> [AlbumMergeInfo] {
+        let releaseTypes = getReleaseTypes()
         do {
             return try dbQueue.read { db in
                 let sql = """
@@ -681,7 +682,8 @@ extension DatabaseManager {
                         artistName: artist,
                         artistKeys: Self.autoMergeArtistKeys(artist),
                         trackCount: actual,
-                        isEntirelyCompilation: compilation == actual
+                        isEntirelyCompilation: compilation == actual,
+                        releaseType: releaseTypes[id] ?? .album
                     )
                 }
             }
