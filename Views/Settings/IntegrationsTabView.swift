@@ -27,6 +27,13 @@ struct IntegrationsTabView: View {
 
     @State private var showInternetRadioInfo = false
 
+    @EnvironmentObject private var libraryManager: LibraryManager
+    @State private var serverAddress = ""
+    @State private var serverUsername = ""
+    @State private var serverPassword = ""
+    @State private var isConnectingServer = false
+    @State private var serverError: String?
+
     private let dependentIndent: CGFloat = 20
 
     var body: some View {
@@ -47,6 +54,12 @@ struct IntegrationsTabView: View {
                 internetRadioSection
             } header: {
                 Text("Internet Radio")
+            }
+
+            Section {
+                navidromeSection
+            } header: {
+                Text("Navidrome / Subsonic")
             }
         }
         .formStyle(.grouped)
@@ -89,6 +102,46 @@ struct IntegrationsTabView: View {
             "Store token in macOS Keychain",
             isOn: Binding(get: { storeTokenInKeychain }, set: setTokenInKeychain)
         )
+    }
+
+    // MARK: - Navidrome Section
+
+    @ViewBuilder private var navidromeSection: some View {
+        ForEach(SubsonicAccount.all.filter { account in
+            libraryManager.folders.contains { $0.url.path == account.directory.path }
+        }) { account in
+            Text("Connected: \(account.displayName)")
+        }
+        TextField("Server address", text: $serverAddress, prompt: Text("https://music.example.com"))
+        TextField("Username", text: $serverUsername)
+        SecureField("Password", text: $serverPassword)
+            .onSubmit(connectServer)
+        HStack {
+            Text(serverError ?? String(localized: "To sync or remove a server, use its folder in Library settings."))
+                .font(.system(size: 11))
+                .foregroundStyle(serverError == nil ? Color.secondary : Color.red)
+            Spacer()
+            Button("Connect", action: connectServer)
+                .disabled(serverAddress.isEmpty || serverUsername.isEmpty || serverPassword.isEmpty
+                    || isConnectingServer)
+        }
+    }
+
+    private func connectServer() {
+        guard !isConnectingServer, !serverAddress.isEmpty, !serverUsername.isEmpty else { return }
+        isConnectingServer = true
+        serverError = nil
+        Task { @MainActor in
+            defer { isConnectingServer = false }
+            do {
+                try await libraryManager.connectSubsonic(
+                    address: serverAddress, username: serverUsername, password: serverPassword
+                )
+                serverPassword = ""
+            } catch {
+                serverError = error.localizedDescription
+            }
+        }
     }
 
     // MARK: - Online Features Section

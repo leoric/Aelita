@@ -491,6 +491,13 @@ extension LibraryManager {
                 continue
             }
 
+            // A server can change without its cache folder changing. Asked for, it is always
+            // synced; in the background it is left alone, as it may well be unreachable.
+            if SubsonicAccount.owning(scanFolder.url) != nil {
+                if !isAutomatic { pending.append((scanFolder, .refresh)) }
+                continue
+            }
+
             if hardRefresh {
                 Logger.info("Folder \(scanFolder.name): Hard refresh requested, marking for refresh")
                 pending.append((scanFolder, .refresh))

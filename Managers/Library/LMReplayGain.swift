@@ -103,7 +103,8 @@ extension LibraryManager {
         let tracks: [(path: String, albumId: Int64?)]
         do {
             tracks = try await databaseManager.dbQueue.read { db in
-                try Row.fetchAll(db, sql: "SELECT path, album, album_id FROM tracks ORDER BY path").map { row -> (path: String, albumId: Int64?) in
+                let sql = "SELECT path, album, album_id FROM tracks WHERE source_type = 'file' ORDER BY path"
+                return try Row.fetchAll(db, sql: sql).map { row -> (path: String, albumId: Int64?) in
                     // "Unknown Album" stands in for no album at all.
                     let album: String? = row["album"]
                     let albumId: Int64? = album == "Unknown Album" ? nil : row["album_id"]

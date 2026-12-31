@@ -737,7 +737,7 @@ extension DatabaseManager {
             for track in tracks {
                 let title = Album.normalizeTitle(track.album)
                 guard !title.isEmpty else { continue }
-                let dir = track.url.deletingLastPathComponent().path
+                let dir = track.containingDirectory.path
                 buckets["\(dir)|\(title)", default: []].append(track)
             }
 

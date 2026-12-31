@@ -77,7 +77,7 @@ extension PlaybackManager {
                 let path = track.url.path
                 // Library tracks only, and never the file that is playing.
                 return track.trackId != nil && track.url != currentTrack?.url
-                    && TagWriter.supports(url: track.url)
+                    && track.isWritable && TagWriter.supports(url: track.url)
                     && !replayGainHandled.contains(path) && !deferred.contains(path)
             }
     }

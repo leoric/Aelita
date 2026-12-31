@@ -83,10 +83,19 @@ public struct AudioEntryId: Hashable {
 public struct QueueEntry {
     public let entryId: AudioEntryId
     public let url: URL
+    /// The part of the file to play; nil for all of it.
+    var segment: AudioSegment?
 
     public init(entryId: AudioEntryId, url: URL) {
         self.entryId = entryId
         self.url = url
+    }
+}
+
+extension QueueEntry {
+    init(entryId: AudioEntryId, track: some SourcedTrack) {
+        self.init(entryId: entryId, url: track.playbackURL)
+        segment = track.segment
     }
 }
 
@@ -322,14 +331,38 @@ public class PlaybackEngine: NSObject {
         backend.state
     }
 
-    /// Current playback progress in seconds
+    /// Current playback progress in seconds, from the start of the playing segment.
     public var currentPlaybackProgress: Double {
-        backend.currentPlaybackProgress
+        guard let segment = currentSegment else { return backend.currentPlaybackProgress }
+        return max(backend.currentPlaybackProgress - segment.start, 0)
     }
 
-    /// Total duration of current file in seconds
+    /// Total duration of current file (or segment) in seconds
     public var duration: Double {
-        backend.duration
+        guard let segment = currentSegment else { return backend.duration }
+        return backend.duration > 0 ? segment.duration(in: backend.duration) : 0
+    }
+
+    // MARK: - Segments
+
+    private var segments: [AudioEntryId: AudioSegment] = [:]
+
+    private var currentSegment: AudioSegment? {
+        backend.currentEntryId.flatMap { segments[$0] }
+    }
+
+    func segment(of entryId: AudioEntryId) -> AudioSegment? {
+        segments[entryId]
+    }
+
+    func setSegment(_ segment: AudioSegment?, for entryId: AudioEntryId) {
+        segments[entryId] = segment
+    }
+
+    /// The file is loaded but hasn't been moved to the segment's start yet.
+    var isBeforeSegment: Bool {
+        guard let segment = currentSegment else { return false }
+        return backend.currentPlaybackProgress < segment.start - 0.05
     }
 
     public var currentStreamFormat: StreamFormat? {
@@ -382,18 +415,23 @@ public class PlaybackEngine: NSObject {
     }
 
     public func setQueue(_ entries: [QueueEntry], startingAt index: Int, startPaused: Bool = false) {
+        segments = [:]
+        entries.forEach { setSegment($0.segment, for: $0.entryId) }
         backend.setQueue(entries, startingAt: index, startPaused: startPaused)
     }
 
     public func insert(_ entry: QueueEntry, at index: Int) {
+        setSegment(entry.segment, for: entry.entryId)
         backend.insert(entry, at: index)
     }
 
     public func append(_ entry: QueueEntry) {
+        setSegment(entry.segment, for: entry.entryId)
         backend.append(entry)
     }
 
     public func insertNext(_ entry: QueueEntry) {
+        setSegment(entry.segment, for: entry.entryId)
         backend.insertNext(entry)
     }
 
@@ -454,17 +492,22 @@ public class PlaybackEngine: NSObject {
 
     @discardableResult
     public func seek(to time: Double) -> Bool {
-        backend.seek(to: time)
+        guard let segment = currentSegment else { return backend.seek(to: time) }
+        let length = duration
+        let clamped = length > 0 ? min(max(time, 0), length) : max(time, 0)
+        return backend.seek(to: segment.start + clamped)
     }
 
     @discardableResult
     public func seekForward(_ seconds: Double) -> Bool {
-        backend.seekForward(seconds)
+        guard currentSegment == nil else { return seek(to: currentPlaybackProgress + seconds) }
+        return backend.seekForward(seconds)
     }
 
     @discardableResult
     public func seekBackward(_ seconds: Double) -> Bool {
-        backend.seekBackward(seconds)
+        guard currentSegment == nil else { return seek(to: currentPlaybackProgress - seconds) }
+        return backend.seekBackward(seconds)
     }
 
     // MARK: - Audio Effects
@@ -559,12 +602,13 @@ extension PlaybackEngine: PlaybackBackendDelegate {
         progress: Double,
         duration: Double
     ) {
+        let segment = segments[entryId]
         delegate?.audioPlayerDidFinishPlaying(
             player: self,
             entryId: entryId,
             stopReason: stopReason,
-            progress: progress,
-            duration: duration
+            progress: segment.map { max(progress - $0.start, 0) } ?? progress,
+            duration: segment.map { $0.duration(in: duration) } ?? duration
         )
     }
 

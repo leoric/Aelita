@@ -383,7 +383,36 @@ enum DatabaseMigrator {
             try DatabaseManager.splitMixedReleaseAlbums(in: db)
         }
 
-        // Add new migrations here as: migrator.registerMigration("v21_description") { db in ... }
+        migrator.registerMigration("v24_add_track_source") { db in
+            // Virtual tracks: a segment of a disc image (CUE) or a song on a server. See `TrackSource`.
+            try db.alter(table: "tracks") { t in
+                t.add(column: "source_type", .text).notNull().defaults(to: "file")
+                t.add(column: "source_ref", .text)
+                t.add(column: "segment_start_ms", .integer)
+                t.add(column: "segment_end_ms", .integer)
+            }
+
+            // Explr treats `path` as a file it can find, so virtual tracks are left out.
+            try db.execute(sql: "DROP VIEW IF EXISTS explr_library")
+            try db.execute(sql: """
+                CREATE VIEW explr_library AS
+                SELECT
+                    id AS track_id,
+                    title,
+                    artist,
+                    album_artist,
+                    album,
+                    path,
+                    duration,
+                    lower(json_extract(extended_metadata, '$.musicBrainzTrackId')) AS recording_mbid,
+                    rating,
+                    is_favorite
+                FROM tracks
+                WHERE is_duplicate = 0 AND source_type = 'file'
+                """)
+        }
+
+        // Add new migrations here as: migrator.registerMigration("v25_description") { db in ... }
 
         return migrator
     }

@@ -36,6 +36,7 @@ extension DatabaseManager {
                 SELECT id, path, folder_id, title, artist, album, album_artist, composer, genre, year,
                        release_date, track_number, total_tracks, disc_number, total_discs, bpm, compilation
                 FROM tracks
+                WHERE source_type = 'file'
                 """
             )
             return rows.map { row in

@@ -100,6 +100,7 @@ struct FolderEnumerationResult {
     let artworkMap: [URL: Data]
     let artworkPaths: [URL: URL]   // directory -> artwork file URL (for deferred loading on slow FS)
     let failedPaths: [String]
+    let cueFiles: [URL]
 }
 
 extension DatabaseManager {
@@ -333,6 +334,7 @@ extension DatabaseManager {
                     // Delete the folder (cascades to tracks and junction tables)
                     try folder.delete(db)
                 }
+                SubsonicAccount.owning(folder.url)?.remove()
                 
                 // Now run comprehensive cleanup for any orphaned data
                 try await cleanupOrphanedData()
@@ -408,6 +410,14 @@ extension DatabaseManager {
             try Track
                 .filter(Track.Columns.folderId == folderId)
                 .updateAll(db, Track.Columns.path.set(to: relocatedPathExpression))
+
+            try db.execute(
+                sql: """
+                UPDATE tracks SET source_ref = ? || substr(source_ref, length(?) + 1)
+                WHERE folder_id = ? AND source_type = 'cue' AND substr(source_ref, 1, length(?)) = ?
+                """,
+                arguments: [newPath, oldPath, folderId, oldPath + "/", oldPath + "/"]
+            )
 
             let folderPins = try PinnedItem
                 .select(PinnedItem.Columns.id, PinnedItem.Columns.filterValue)
@@ -637,6 +647,12 @@ extension DatabaseManager {
             throw DatabaseError.invalidFolderId
         }
         
+        // A server's library folder is refreshed from the server, not from its cached files.
+        if let account = SubsonicAccount.owning(folder.url) {
+            try await syncSubsonicFolder(folder, account: account, hardRefresh: hardRefresh)
+            return true
+        }
+
         let scanState = ScanState()
         let scanStart = Date()
 
@@ -649,11 +665,13 @@ extension DatabaseManager {
             supportedExtensions: supportedExtensions,
             deferArtworkLoading: true
         )
-        let musicFiles = enumeration.musicFiles
+        let cuePlan = CuePlanner.plan(cueFiles: enumeration.cueFiles, audioFiles: enumeration.musicFiles)
+        let musicFiles = enumeration.musicFiles.filter { !cuePlan.hidden.contains($0.path) }
         let artworkMap = enumeration.artworkMap
         let artworkPaths = enumeration.artworkPaths
 
-        let failedPaths = enumeration.failedPaths
+        // An unreadable sheet keeps the tracks it defined earlier.
+        let failedPaths = enumeration.failedPaths + cuePlan.unreadable
         if !failedPaths.isEmpty {
             let sample = failedPaths.prefix(3).joined(separator: ", ")
             Logger.warning(
@@ -723,9 +741,9 @@ extension DatabaseManager {
         if !existingTracks.isEmpty {
             try await removeDeletedTracks(
                 existingTracks: existingTracks,
-                foundPaths: Set(musicFiles),
+                foundPaths: Set(musicFiles).union(cuePlan.tracks.map(\.url)),
                 folderName: folder.name,
-                hasRemainingFiles: !musicFiles.isEmpty,
+                hasRemainingFiles: !musicFiles.isEmpty || !cuePlan.tracks.isEmpty,
                 protectedPaths: failedPaths,
                 globalScanState: globalScanState,
                 isAutomatic: isAutomatic
@@ -733,7 +751,7 @@ extension DatabaseManager {
         }
 
         // If no music files found, we're done
-        if musicFiles.isEmpty {
+        if musicFiles.isEmpty && cuePlan.tracks.isEmpty {
             try await updateFolderTrackCount(folder)
             return false
         }
@@ -743,6 +761,18 @@ extension DatabaseManager {
                 + "\(String(format: "%.1f", Date().timeIntervalSince(scanStart)))s "
                 + "(\(existingTracksByPath.count) existing tracks)"
         )
+
+        try await processCueTracks(
+            cuePlan.tracks,
+            folderId: folderId,
+            artworkPaths: artworkPaths,
+            existingTracksByPath: existingTracksByPath,
+            storedModDates: storedModDates,
+            hardRefresh: hardRefresh
+        )
+        // Files represented by sheets count as done.
+        await scanState.incrementProcessed(by: cuePlan.hidden.count)
+        await globalScanState?.incrementProcessed(by: cuePlan.hidden.count)
 
         // Process music files in batches
         try await processMusicFilesInBatches(
@@ -812,6 +842,7 @@ extension DatabaseManager {
         var artworkPaths: [URL: URL] = [:]
         var directoriesWithArtwork: Set<URL> = []
         var musicPaths: Set<String> = []
+        var cueFiles: [URL] = []
 
         while let fileURL = enumerator.nextObject() as? URL {
             let fileExtension = fileURL.pathExtension.lowercased()
@@ -820,6 +851,10 @@ extension DatabaseManager {
             let isArtwork = AlbumArtFormat.knownFilenames.contains(filename)
                 && AlbumArtFormat.isSupported(fileExtension)
             let isUnsupportedAudio = AudioFormat.isNotSupported(fileExtension)
+            if fileExtension == "cue" {
+                cueFiles.append(fileURL)
+                continue
+            }
             guard isSupportedAudio || isArtwork || isUnsupportedAudio else { continue }
 
             let resourceValues: URLResourceValues
@@ -890,7 +925,8 @@ extension DatabaseManager {
             unsupportedFiles: unsupportedFiles,
             artworkMap: artworkMap,
             artworkPaths: artworkPaths,
-            failedPaths: failedPaths
+            failedPaths: failedPaths,
+            cueFiles: cueFiles
         )
     }
 

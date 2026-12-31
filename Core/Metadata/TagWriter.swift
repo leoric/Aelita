@@ -29,7 +29,9 @@ enum TagWriter {
     }
 
     private static func writer(for url: URL) -> (any NativeTagWriter.Type)? {
-        writers.first { $0.supports(url: url) }
+        // The one gate every tag, rating, trim and ReplayGain write passes through.
+        guard !VirtualTrackURL.isVirtual(url) else { return nil }
+        return writers.first { $0.supports(url: url) }
     }
 
     private static func requiredWriter(for url: URL) throws -> any NativeTagWriter.Type {
