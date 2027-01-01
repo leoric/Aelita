@@ -56,6 +56,11 @@ extension LibraryManager {
         var removable: [Track] = []
         var failed = 0
         for track in tracks {
+            // A virtual track has no file of its own to bin; it stays.
+            guard track.isWritable else {
+                failed += 1
+                continue
+            }
             guard FileManager.default.fileExists(atPath: track.url.path) else {
                 removable.append(track)
                 continue

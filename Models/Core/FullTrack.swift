@@ -5,6 +5,8 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
     let id = UUID()
     var trackId: Int64?
     let url: URL
+    /// What `url` stands for. Anything but `.file` is a virtual track.
+    var source: TrackSource = .file
     
     // Core metadata
     var title: String
@@ -151,6 +153,10 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         // Extract path and create URL
         let path: String = row[Columns.path]
         self.url = URL(fileURLWithPath: path, isDirectory: false)
+        source = TrackSource(
+            type: row["source_type"], ref: row["source_ref"],
+            startMs: row["segment_start_ms"], endMs: row["segment_end_ms"]
+        )
         self.format = row[Columns.format]
         
         // Core properties
@@ -214,6 +220,14 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
     // MARK: - PersistableRecord
     
     func encode(to container: inout PersistenceContainer) throws {
+        // Written for virtual tracks only, so saving a track can never turn one into a file.
+        if source != .file {
+            let values = source.columnValues
+            container["source_type"] = values.type
+            container["source_ref"] = values.ref
+            container["segment_start_ms"] = values.startMs
+            container["segment_end_ms"] = values.endMs
+        }
         container[Columns.trackId] = trackId
         container[Columns.folderId] = folderId
         container[Columns.path] = url.path
@@ -368,3 +382,5 @@ extension FullTrack {
         return score
     }
 }
+
+extension FullTrack: SourcedTrack {}

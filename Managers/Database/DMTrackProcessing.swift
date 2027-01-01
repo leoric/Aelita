@@ -333,7 +333,7 @@ extension DatabaseManager {
     }
 
     /// Process a new track with normalized data
-    private func processNewTrack(_ track: FullTrack, metadata: TrackMetadata, in db: Database, cache: ScanLookupCache? = nil) throws {
+    func processNewTrack(_ track: FullTrack, metadata: TrackMetadata, in db: Database, cache: ScanLookupCache? = nil) throws {
         var mutableTrack = track
 
         // Process album first (so we can link the track to it)
@@ -382,7 +382,7 @@ extension DatabaseManager {
     }
 
     /// Process an updated track with normalized data
-    private func processUpdatedTrack(_ track: FullTrack, metadata: TrackMetadata, in db: Database, cache: ScanLookupCache? = nil) throws {
+    func processUpdatedTrack(_ track: FullTrack, metadata: TrackMetadata, in db: Database, cache: ScanLookupCache? = nil) throws {
         var mutableTrack = track
 
         // Update album association
@@ -395,7 +395,8 @@ extension DatabaseManager {
             sql: "SELECT rating, play_count, last_played_date, is_favorite FROM tracks WHERE id = ?",
             arguments: [mutableTrack.trackId]
         ) {
-            if TagWriter.supports(url: mutableTrack.url) {
+            // A virtual track has no tags of its own to read a rating back from.
+            if !mutableTrack.isWritable || TagWriter.supports(url: mutableTrack.url) {
                 mutableTrack.rating = row["rating"]
             }
             mutableTrack.playCount = row["play_count"] ?? 0

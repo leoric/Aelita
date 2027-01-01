@@ -698,7 +698,7 @@ extension DatabaseManager {
                     .fetchAll(db)
             }
 
-            tracks = tracks.filter { $0.url.deletingLastPathComponent().path == folderPath }
+            tracks = tracks.filter { $0.containingDirectory.path == folderPath }
 
             populateArtworkReferences(&tracks)
 

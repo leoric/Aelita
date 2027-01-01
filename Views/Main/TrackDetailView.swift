@@ -408,7 +408,7 @@ struct TrackDetailView: View {
                     .font(.caption)
                     .textSelection(.enabled)
                 Button("Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([track.url])
+                    NSWorkspace.shared.activateFileViewerSelecting([track.playbackURL])
                 }
             }
             .multilineTextAlignment(.center)

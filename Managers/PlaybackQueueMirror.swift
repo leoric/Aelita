@@ -36,7 +36,7 @@ extension PlaybackManager {
     }
 
     func mirrorEntries() -> [QueueEntry] {
-        mirror.map { QueueEntry(entryId: $0.entryId, url: $0.track.url) }
+        mirror.map { QueueEntry(entryId: $0.entryId, track: $0.track) }
     }
 
     /// The track an entry plays, whether it is a queue member or a lookahead.
@@ -77,12 +77,18 @@ extension PlaybackManager {
     /// order: repeat-one always, repeat-all at the last entry. In every other case
     /// the queue order is already right and the engine primes it unaided.
     func primeRepeatLookahead() {
+        // Every queue edit ends here, so this is also where server songs are kept up.
+        syncRemoteQueue()
+        prefetchNextRemoteTrack()
+
         guard !mirror.isEmpty, let next = playlistManager.peekNextTrack() else {
             clearInjectedNext()
             return
         }
 
-        guard next.index != playlistManager.currentQueueIndex + 1 else {
+        // A song that isn't downloaded yet would be skipped by the engine.
+        guard next.index != playlistManager.currentQueueIndex + 1,
+              RemoteTrackCache.isReady(next.track.playbackURL) else {
             // The engine's own successor is the right one.
             clearInjectedNext()
             return
@@ -96,7 +102,7 @@ extension PlaybackManager {
         let entryId = AudioEntryId.fresh()
         injectedNext = InjectedNext(entryId: entryId, track: next.track, standsInFor: next.index)
         unmirroredTracks[entryId.id] = next.track
-        audioPlayer.insertNext(QueueEntry(entryId: entryId, url: next.track.url))
+        audioPlayer.insertNext(QueueEntry(entryId: entryId, track: next.track))
         Logger.info("Primed repeat lookahead: \(next.track.title)")
     }
 
@@ -304,10 +310,17 @@ extension PlaybackManager {
         let track = tracks[startIndex]
 
         rebuildQueueMirror(for: tracks)
+        guard RemoteTrackCache.isReady(track.playbackURL) else {
+            startAfterDownload(track, entryId: mirror[startIndex].entryId, resumeAt: resumeAt)
+            return
+        }
+        failedDownloads = []
         adoptCurrentEntry(mirror[startIndex].entryId, track: track, at: resumeAt)
+        let engine = engineEntries(startingAt: startIndex)
         beginEngineSession(
-            mirrorEntries(), startingAt: startIndex, entryId: mirror[startIndex].entryId, resumeAt: resumeAt
+            engine.entries, startingAt: engine.start, entryId: mirror[startIndex].entryId, resumeAt: resumeAt
         )
+        prefetchNextRemoteTrack()
         Logger.info("Started queue at: \(track.title)")
     }
 
@@ -329,7 +342,8 @@ extension PlaybackManager {
         }
 
         for candidate in candidates {
-            if FileManager.default.fileExists(atPath: tracks[candidate].url.path) {
+            if tracks[candidate].isRemote
+                || FileManager.default.fileExists(atPath: tracks[candidate].playbackURL.path) {
                 return candidate
             }
             Logger.warning("Track file does not exist: \(tracks[candidate].url.path)")
@@ -352,15 +366,25 @@ extension PlaybackManager {
     /// track before any queue exists).
     func startOffQueueTrack(_ track: Track, url: URL, resumeAt: Double) {
         let entryId = AudioEntryId.fresh()
+        guard RemoteTrackCache.isReady(track.playbackURL) else {
+            mirror = []
+            unmirroredTracks = [entryId.id: track]
+            startAfterDownload(track, entryId: entryId, resumeAt: resumeAt)
+            return
+        }
         mirror = []
         unmirroredTracks = [entryId.id: track]
         injectedNext = nil
 
         adoptCurrentEntry(entryId, track: track, at: resumeAt)
         beginEngineSession(
-            [QueueEntry(entryId: entryId, url: url)], startingAt: 0, entryId: entryId, resumeAt: resumeAt
+            [offQueueEntry(entryId, track: track, url: url)], startingAt: 0, entryId: entryId, resumeAt: resumeAt
         )
         Logger.info("Started playback: \(track.title)")
+    }
+
+    private func offQueueEntry(_ entryId: AudioEntryId, track: Track, url: URL) -> QueueEntry {
+        track.segment == nil ? QueueEntry(entryId: entryId, url: url) : QueueEntry(entryId: entryId, track: track)
     }
 
     /// Hands the engine a queue and starts it, deferring a restore resume to the
@@ -368,6 +392,7 @@ extension PlaybackManager {
     private func beginEngineSession(
         _ entries: [QueueEntry], startingAt index: Int, entryId: AudioEntryId, resumeAt: Double
     ) {
+        awaitingDownload = nil
         // Every library-playback path funnels through here, so this is where a playing stream gets dropped.
         let wasStreaming = currentStation != nil
         clearStation()
@@ -398,7 +423,10 @@ extension PlaybackManager {
         clearInjectedNext()
         pendingRestoreResume = nil
         adoptCurrentEntry(mirror[index].entryId, track: playlistManager.currentQueue[index])
+        awaitingDownload = nil
         audioPlayer.playQueueEntry(at: engineIndex)
+        syncRemoteQueue()
+        prefetchNextRemoteTrack()
         Logger.info("Jumped to queue entry: \(playlistManager.currentQueue[index].title)")
     }
 
@@ -408,7 +436,7 @@ extension PlaybackManager {
         let clamped = min(max(index, 0), mirror.count)
         mirror.insert(MirroredEntry(entryId: entryId, track: track), at: clamped)
 
-        let entry = QueueEntry(entryId: entryId, url: track.url)
+        let entry = QueueEntry(entryId: entryId, track: track)
         // Resolve the destination through the entry that follows it, so an injected
         // lookahead between them doesn't skew the index.
         if let engineIndex = engineIndex(ofQueuePosition: clamped + 1) {
@@ -430,7 +458,7 @@ extension PlaybackManager {
         for track in tracks {
             let entryId = AudioEntryId.fresh()
             mirror.append(MirroredEntry(entryId: entryId, track: track))
-            audioPlayer.append(QueueEntry(entryId: entryId, url: track.url))
+            audioPlayer.append(QueueEntry(entryId: entryId, track: track))
         }
         hydrateArtworkWindow()
         primeRepeatLookahead()
@@ -452,7 +480,7 @@ extension PlaybackManager {
 
         let following = engineIndex(ofQueuePosition: start + added.count)
         for (offset, mirrored) in added.enumerated() {
-            let entry = QueueEntry(entryId: mirrored.entryId, url: mirrored.track.url)
+            let entry = QueueEntry(entryId: mirrored.entryId, track: mirrored.track)
             if let following {
                 audioPlayer.insert(entry, at: following + offset)
             } else {
@@ -542,6 +570,10 @@ extension PlaybackManager {
     /// index-based removal path lets either side refuse and leaves the two queues
     /// differing in membership, which every later edit assumes cannot happen.
     func dropSkippedEntry(_ entryId: AudioEntryId) {
+        // Not broken, just not downloaded yet: it stays queued.
+        if let position = queuePosition(ofEntry: entryId),
+           !RemoteTrackCache.isReady(mirror[position].track.playbackURL) { return }
+
         unmirroredTracks.removeValue(forKey: entryId.id)
         if injectedNext?.entryId == entryId {
             injectedNext = nil
@@ -566,6 +598,16 @@ extension PlaybackManager {
         guard !mirror.isEmpty else { return nil }
 
         clearInjectedNext()
+
+        // With server songs the engine holds only part of the queue, so shuffle here and
+        // let the engine's copy follow.
+        if mirror.contains(where: { $0.track.isRemote }),
+           let position = currentEntryId.flatMap({ queuePosition(ofEntry: $0) }) {
+            mirror.replaceSubrange((position + 1)..., with: mirror[(position + 1)...].shuffled())
+            // Once the caller has taken the new order.
+            DispatchQueue.main.async { [weak self] in self?.primeRepeatLookahead() }
+            return mirror.map(\.track)
+        }
 
         // Verify membership BEFORE shuffling: bailing afterwards would leave the
         // engine reordered while the mirror and app queue kept their old order.

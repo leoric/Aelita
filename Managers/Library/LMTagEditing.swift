@@ -23,7 +23,7 @@ struct TagEditResult {
 
 extension LibraryManager {
     static func canEditTags(_ track: Track) -> Bool {
-        TagWriter.supports(url: track.url)
+        track.isWritable && TagWriter.supports(url: track.url)
     }
 
     // MARK: - Tag edits

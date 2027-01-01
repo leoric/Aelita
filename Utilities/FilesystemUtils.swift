@@ -16,7 +16,8 @@ enum FilesystemUtils {
             return nil
         }
 
-        let supportedAudioExtensions = Set(AudioFormat.supportedExtensions.map { $0.lowercased() })
+        // CUE sheets count too: editing one changes the tracks.
+        let supportedAudioExtensions = Set(AudioFormat.supportedExtensions.map { $0.lowercased() } + ["cue"])
         let artworkFilenames = Set(AlbumArtFormat.knownFilenames.map { $0.lowercased() })
         let artworkExtensions = Set(AlbumArtFormat.supportedExtensions.map { $0.lowercased() })
 

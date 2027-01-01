@@ -119,7 +119,8 @@ extension PlaylistManager {
         }
 
         let files = TrackFileExporter.plan(
-            trackURLs: tracks.map(\.url),
+            // A CUE track is part of a file and can't be copied on its own.
+            trackURLs: tracks.filter { $0.segment == nil }.map(\.url),
             libraryFolderURLs: libraryManager?.folders.map(\.url) ?? [],
             preserveFolderStructure: preserveFolderStructure
         )

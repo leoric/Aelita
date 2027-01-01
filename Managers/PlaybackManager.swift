@@ -191,6 +191,11 @@ class PlaybackManager: NSObject, ObservableObject {
     var replayGainTask: Task<Void, Never>?
     var replayGainHandled: Set<String> = []
 
+    /// The entry waiting for its server song to download before it can start.
+    var awaitingDownload: AudioEntryId?
+    var pendingPrefetches: Set<URL> = []
+    var failedDownloads: Set<URL> = []
+
     struct MirroredEntry {
         let entryId: AudioEntryId
         let track: Track
@@ -337,6 +342,14 @@ class PlaybackManager: NSObject, ObservableObject {
             return
         }
 
+        // Pause during a download cancels the start.
+        if awaitingDownload != nil {
+            awaitingDownload = nil
+            isPlaying = false
+            isBuffering = false
+            return
+        }
+
         if isPlaying {
             // Pausing while a restored track is still loading cancels the latched play.
             pendingPlayOnRestore = false
@@ -384,6 +397,7 @@ class PlaybackManager: NSObject, ObservableObject {
         // Clearing the source counts as changing it: a restore fetch still in flight must
         // not reinstall its track over a queue the user has just emptied.
         beginSourceGeneration()
+        awaitingDownload = nil
         audioPlayer.stop()
         clearStation()
         currentTrack = nil
@@ -888,6 +902,8 @@ extension PlaybackManager: AudioPlayerDelegate {
                 self.isPlaying = true
                 Logger.warning("Started an entry the mirror cannot name: \(entryId.id)")
             }
+            // A CUE track starts inside its file.
+            if self.audioPlayer.isBeforeSegment { self.audioPlayer.seek(to: 0) }
             self.currentTime = self.audioPlayer.currentPlaybackProgress
             // Seek past a trimmed start right away rather than at the next check.
             self.checkTrim()
@@ -1034,6 +1050,12 @@ extension PlaybackManager: AudioPlayerDelegate {
                 // entry. A gapless advance keeps it .playing and delivers the finish
                 // before the start, so the state check is what tells them apart.
                 if self.audioPlayer.state != .playing, !self.engineHasSuccessor, finishedEntryIsCurrent {
+                    // The engine ran out because the next server song isn't down yet.
+                    if let next = self.playlistManager.peekNextTrack(), next.track.isRemote,
+                       !self.mirror.isEmpty {
+                        self.playlistManager.playNextTrack()
+                        return
+                    }
                     self.currentTime = 0
                     self.isPlaying = false
                     self.playlistManager.consumeFinalQueueEntry()

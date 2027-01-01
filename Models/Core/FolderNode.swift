@@ -38,7 +38,7 @@ class FolderNode: Identifiable, ObservableObject {
 
         return await Task.detached(priority: .userInitiated) {
             libraryManager.getTracksInFolder(folder).filter { track in
-                track.url.deletingLastPathComponent().path == path
+                track.containingDirectory.path == path
             }
         }.value
     }

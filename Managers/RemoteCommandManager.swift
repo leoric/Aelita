@@ -96,7 +96,9 @@ class RemoteCommandManager {
                 return .commandFailed
             }
 
-            audioPlayer.seekTo(time: positionEvent.positionTime)
+            // The system tile counts from the start of the file, a CUE track from its own.
+            let offset = audioPlayer.currentTrack?.segment?.start ?? 0
+            audioPlayer.seekTo(time: max(positionEvent.positionTime - offset, 0))
             return .success
         }
     }

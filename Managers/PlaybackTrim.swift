@@ -136,8 +136,10 @@ extension PlaybackManager {
     /// Applies the trim to the playing position and schedules the next look. Untrimmed
     /// tracks schedule nothing.
     func checkTrim() {
-        guard let active = activeTrim, active.isLoaded, !active.trim.isEmpty,
+        guard let active = activeTrim, active.isLoaded,
               active.entryId == currentEntryId, currentStation == nil else { return }
+        let segment = audioPlayer.segment(of: active.entryId)
+        guard !active.trim.isEmpty || segment != nil else { return }
 
         // Not moving. Starting to play checks again at once.
         guard audioPlayer.state == .playing else {
@@ -151,6 +153,11 @@ extension PlaybackManager {
             return
         }
 
+        // However it got there, a CUE track must not play what precedes it.
+        if audioPlayer.isBeforeSegment {
+            seekTo(time: active.trim.start ?? 0)
+            return
+        }
         let position = audioPlayer.currentPlaybackProgress
 
         if active.needsStartSeek {
@@ -163,20 +170,22 @@ extension PlaybackManager {
 
         // A stop time at or past the real end is left to the normal end of file, which
         // keeps the join with the next track gapless.
-        guard let end = active.trim.end, !active.ignoresEnd, end < audioPlayer.duration - 0.05 else {
+        // A segment that stops before the end of its file has to be stopped here too.
+        let trimEnd = active.ignoresEnd ? nil : active.trim.end.flatMap { $0 < audioPlayer.duration - 0.05 ? $0 : nil }
+        guard let end = trimEnd ?? (segment?.endMs != nil ? audioPlayer.duration : nil), end > 0 else {
             scheduleTrimCheck(after: 0.5)
             return
         }
 
         if position >= end {
-            finishAtTrimEnd()
+            finishAtTrimEnd(reachedSegmentEnd: trimEnd == nil)
         } else {
             scheduleTrimCheck(after: min(max((end - position) / Double(playbackRate), 0.01), 0.5))
         }
     }
 
     /// Reaching the stop time counts as finishing the track.
-    private func finishAtTrimEnd() {
+    private func finishAtTrimEnd(reachedSegmentEnd: Bool) {
         guard let track = currentTrack else { return }
         let start = trimmedStart
 
@@ -198,7 +207,7 @@ extension PlaybackManager {
             // Repeat one.
             seekTo(time: start)
             if let currentEntryId { beginListening(to: track, entryId: currentEntryId) }
-        } else {
+        } else if !(reachedSegmentEnd && advanceContiguously(to: next)) {
             clearTrim()
             playlistManager.playNextTrack()
         }
