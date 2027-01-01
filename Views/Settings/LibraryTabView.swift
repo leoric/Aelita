@@ -987,8 +987,8 @@ private struct CompactFolderRowView: View {
                     }
                     .buttonStyle(.plain)
                     .help(isCommandKeyPressed
-                        ? String(localized: "⌘ + Click for deep refresh (re-scans all metadata)")
-                        : String(localized: "Refresh this folder. Hold ⌘ for deep refresh"))
+                        ? String(localized: "⌘ + Click for full re-scan")
+                        : String(localized: "Refresh this folder. Hold ⌘ for full re-scan"))
 
                     Button(action: onRemove) {
                         Image(systemName: Icons.minusCircleFill)
