@@ -82,7 +82,7 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 650, height: 745)
+        .frame(width: 650, height: 750)
         // Set here, as a notification sent while the sheet is still opening would be lost.
         .onAppear {
             if libraryManager.isConsolidating { selectedTab = .library }

@@ -1,7 +1,7 @@
 //
 // SubsonicClient
 //
-// The parts of the Subsonic API that Aelita needs, as implemented by Navidrome.
+// The parts of the Subsonic API that Aelita needs.
 //
 
 import CryptoKit
@@ -31,6 +31,9 @@ struct SubsonicSong: Decodable, Equatable {
     var bpm: Int?
     var size: Int64?
     var suffix: String?
+
+    /// The name of the song's cached file, which is what identifies its library track.
+    var fileName: String { "\(id).\((suffix ?? "mp3").lowercased())" }
 }
 
 enum SubsonicError: LocalizedError {

@@ -33,6 +33,9 @@ struct IntegrationsTabView: View {
     @State private var serverPassword = ""
     @State private var isConnectingServer = false
     @State private var serverError: String?
+    @State private var serverToDisconnect: Folder?
+    @State private var editedServer: Folder?
+    @State private var editNeedingConfirmation: LibraryManager.SubsonicEdit?
 
     private let dependentIndent: CGFloat = 20
 
@@ -57,13 +60,40 @@ struct IntegrationsTabView: View {
             }
 
             Section {
-                navidromeSection
+                subsonicSection
             } header: {
-                Text("Navidrome / Subsonic")
+                Text("Subsonic / Navidrome")
             }
         }
         .formStyle(.grouped)
         .padding(5)
+        .alert(
+            "Disconnect Server",
+            isPresented: .init(
+                get: { serverToDisconnect != nil },
+                set: { if !$0 { serverToDisconnect = nil } }
+            ),
+            presenting: serverToDisconnect
+        ) { folder in
+            Button("Cancel", role: .cancel) { }
+            Button("Disconnect", role: .destructive) { disconnectServer(folder) }
+        } message: { folder in
+            Text("Remove \(folder.name) and its tracks from the library? Nothing is deleted on the server.")
+        }
+        .alert(
+            "Some Tracks Will Be Removed",
+            isPresented: .init(
+                get: { editNeedingConfirmation != nil },
+                set: { if !$0 { editNeedingConfirmation = nil } }
+            ),
+            presenting: editNeedingConfirmation
+        ) { edit in
+            Button("Cancel", role: .cancel) { }
+            Button("Save Anyway", role: .destructive) { applyEdit(edit) }
+        } message: { edit in
+            // swiftlint:disable:next line_length
+            Text("\(edit.missingTracks) of \(edit.totalTracks) tracks in your library aren't on this server. Saving removes them, along with their ratings, play counts and playlist entries.")
+        }
     }
 
     // MARK: - ListenBrainz Section
@@ -104,27 +134,128 @@ struct IntegrationsTabView: View {
         )
     }
 
-    // MARK: - Navidrome Section
+    // MARK: - Subsonic Section
 
-    @ViewBuilder private var navidromeSection: some View {
-        ForEach(SubsonicAccount.all.filter { account in
-            libraryManager.folders.contains { $0.url.path == account.directory.path }
-        }) { account in
-            Text("Connected: \(account.displayName)")
+    /// The library folders that stand for a server. Empty when none is connected.
+    private var serverFolders: [Folder] {
+        libraryManager.folders.filter { SubsonicAccount.owning($0.url) != nil }
+    }
+
+    @ViewBuilder private var subsonicSection: some View {
+        if serverFolders.isEmpty {
+            TextField("Server address", text: $serverAddress, prompt: Text("https://music.example.com"))
+            TextField("Username", text: $serverUsername)
+            SecureField("Password", text: $serverPassword)
+                .onSubmit(connectServer)
+            HStack {
+                if let serverError {
+                    Text(serverError)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.red)
+                }
+                Spacer()
+                Button("Connect", action: connectServer)
+                    .disabled(serverAddress.isEmpty || serverUsername.isEmpty || serverPassword.isEmpty
+                        || isConnectingServer)
+            }
+        } else {
+            ForEach(serverFolders, id: \.url) { folder in
+                HStack {
+                    Text("Connected: \(folder.name)")
+                    Spacer()
+                    Button("Edit") { beginEditing(folder) }
+                        .disabled(isServerLocked || isConnectingServer)
+                    Button("Disconnect", role: .destructive) { serverToDisconnect = folder }
+                        .disabled(isServerLocked || isConnectingServer)
+                }
+                if editedServer?.id == folder.id {
+                    serverEditFields(folder)
+                }
+            }
         }
-        TextField("Server address", text: $serverAddress, prompt: Text("https://music.example.com"))
+    }
+
+    /// Library settings blocks folder removal at these times too.
+    private var isServerLocked: Bool {
+        libraryManager.isScanning || libraryManager.isConsolidating
+    }
+
+    @ViewBuilder
+    private func serverEditFields(_ folder: Folder) -> some View {
+        TextField("Server address", text: $serverAddress)
         TextField("Username", text: $serverUsername)
-        SecureField("Password", text: $serverPassword)
-            .onSubmit(connectServer)
+        SecureField("Password", text: $serverPassword, prompt: Text("Unchanged"))
+            .onSubmit { saveEdit(of: folder) }
         HStack {
-            Text(serverError ?? String(localized: "To sync or remove a server, use its folder in Library settings."))
-                .font(.system(size: 11))
-                .foregroundStyle(serverError == nil ? Color.secondary : Color.red)
+            if let serverError {
+                Text(serverError)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.red)
+            }
             Spacer()
-            Button("Connect", action: connectServer)
-                .disabled(serverAddress.isEmpty || serverUsername.isEmpty || serverPassword.isEmpty
-                    || isConnectingServer)
+            if isConnectingServer {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Button("Cancel", action: endEditing)
+                .disabled(isConnectingServer)
+            Button("Save") { saveEdit(of: folder) }
+                .disabled(serverAddress.isEmpty || serverUsername.isEmpty || isServerLocked || isConnectingServer)
         }
+    }
+
+    private func beginEditing(_ folder: Folder) {
+        guard let account = SubsonicAccount.owning(folder.url) else { return }
+        serverAddress = account.address.absoluteString
+        serverUsername = account.username
+        serverPassword = ""
+        serverError = nil
+        editedServer = folder
+    }
+
+    private func endEditing() {
+        editedServer = nil
+        serverPassword = ""
+        serverError = nil
+    }
+
+    private func saveEdit(of folder: Folder) {
+        guard !isConnectingServer, !isServerLocked else { return }
+        isConnectingServer = true
+        serverError = nil
+        Task { @MainActor in
+            defer { isConnectingServer = false }
+            do {
+                let edit = try await libraryManager.checkSubsonicEdit(
+                    of: folder, address: serverAddress, username: serverUsername, password: serverPassword
+                )
+                if edit.missingTracks > 0 {
+                    editNeedingConfirmation = edit
+                } else {
+                    applyEdit(edit)
+                }
+            } catch {
+                serverError = error.localizedDescription
+            }
+        }
+    }
+
+    private func applyEdit(_ edit: LibraryManager.SubsonicEdit) {
+        Task { @MainActor in
+            do {
+                try await libraryManager.applySubsonicEdit(edit)
+                endEditing()
+            } catch {
+                serverError = error.localizedDescription
+            }
+        }
+    }
+
+    private func disconnectServer(_ folder: Folder) {
+        NotificationManager.shared.startActivity(String(localized: "Removing folder '\(folder.name)'…"))
+        endEditing()
+        // Takes the tracks, cached songs and saved password with it.
+        libraryManager.removeFolder(folder)
     }
 
     private func connectServer() {

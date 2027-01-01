@@ -26,6 +26,23 @@ extension DatabaseManager {
         }
     }
 
+    /// The cached file names of a server folder's tracks.
+    func subsonicFileNames(in folder: Folder) async throws -> Set<String> {
+        guard let folderId = folder.id else { throw DatabaseError.invalidFolderId }
+        let tracks = try await dbQueue.read { db in
+            try Track.filter(Track.Columns.folderId == folderId).fetchAll(db)
+        }
+        return Set(tracks.map(\.url.lastPathComponent))
+    }
+
+    func renameFolder(_ folder: Folder, to name: String) async throws {
+        try await dbQueue.write { db in
+            var renamed = folder
+            renamed.name = name
+            try renamed.update(db)
+        }
+    }
+
     func syncSubsonicFolder(_ folder: Folder, account: SubsonicAccount, hardRefresh: Bool) async throws {
         guard let folderId = folder.id, let client = account.client else {
             throw DatabaseError.scanFailed("The password for this server is missing; connect it again")
@@ -44,8 +61,7 @@ extension DatabaseManager {
         let existingByPath = Dictionary(existing.map { ($0.url.path, $0) }) { first, _ in first }
 
         let entries = songs.map { song -> (song: SubsonicSong, url: URL) in
-            let name = "\(song.id).\((song.suffix ?? "mp3").lowercased())"
-            return (song, account.directory.appendingPathComponent(name, isDirectory: false))
+            (song, account.directory.appendingPathComponent(song.fileName, isDirectory: false))
         }
         let present = Set(entries.map(\.url.path))
         try await cleanupAfterTrackRemoval(existing.filter { !present.contains($0.url.path) })

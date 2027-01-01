@@ -18,6 +18,16 @@ struct SubsonicAccount: Codable, Equatable, Identifiable {
 
     var id: String { key }
 
+    /// The same library account under new login details. The key stays, as track paths contain it.
+    func updating(address: URL, username: String) -> SubsonicAccount {
+        var account = self
+        account.address = address
+        account.username = username
+        return account
+    }
+
+    var password: String? { KeychainManager.retrieve(key: passwordKey) }
+
     init(address: URL, username: String) {
         self.address = address
         self.username = username
@@ -25,7 +35,7 @@ struct SubsonicAccount: Codable, Equatable, Identifiable {
             .prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 
-    var displayName: String { "Navidrome (\(username)@\(address.host ?? address.absoluteString))" }
+    var displayName: String { "Subsonic (\(username)@\(address.host ?? address.absoluteString))" }
 
     private static let defaultsKey = "subsonicAccounts"
     private var passwordKey: String { "subsonic-\(key)" }
@@ -50,7 +60,7 @@ struct SubsonicAccount: Codable, Equatable, Identifiable {
     var directory: URL { RemoteTrackCache.root.appendingPathComponent(key, isDirectory: true) }
 
     var client: SubsonicClient? {
-        KeychainManager.retrieve(key: passwordKey).map {
+        password.map {
             SubsonicClient(baseURL: address, username: username, password: $0)
         }
     }

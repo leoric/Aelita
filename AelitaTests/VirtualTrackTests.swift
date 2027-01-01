@@ -121,6 +121,19 @@ final class VirtualTrackTests: XCTestCase {
         XCTAssertFalse(second.isContinued(by: first))
     }
 
+    func testEditingAServerKeepsItsKey() throws {
+        let account = SubsonicAccount(address: try XCTUnwrap(URL(string: "http://old:4533")), username: "a")
+        let edited = account.updating(address: try XCTUnwrap(URL(string: "https://new")), username: "b")
+        XCTAssertEqual(edited.key, account.key)
+        XCTAssertEqual(edited.directory, account.directory)
+        XCTAssertEqual(edited.username, "b")
+    }
+
+    func testSongFileNameIdentifiesTheTrack() {
+        XCTAssertEqual(SubsonicSong(id: "x1", title: "t", suffix: "FLAC").fileName, "x1.flac")
+        XCTAssertEqual(SubsonicSong(id: "x2", title: "t").fileName, "x2.mp3")
+    }
+
     func testServerAddressesAndErrors() {
         XCTAssertEqual(SubsonicClient.baseURL(from: " nas.local:4533/ ")?.absoluteString, "http://nas.local:4533")
         XCTAssertNil(SubsonicClient.baseURL(from: "ftp://nas.local"))

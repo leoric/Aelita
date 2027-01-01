@@ -543,6 +543,9 @@ struct LibraryTabView: View {
 
         AppCoordinator.shared?.clearSavedPlaybackSession()
 
+        // Server logins and cached songs go with the library. Before the preferences, which list them.
+        SubsonicAccount.all.forEach { $0.remove() }
+
         // A reset also cancels an import that is still waiting for a restart.
         if let appDirectory = try? DatabaseManager.appDirectory() {
             PetrichorImport.discardPending(in: appDirectory)
