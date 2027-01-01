@@ -375,24 +375,27 @@ final class DoubleClickMonitor {
     private func installMonitor() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handle(event) ?? event
+            // Only a Bool leaves the closure: `NSEvent` is not Sendable.
+            let isSwallowed = MainActor.assumeIsolated {
+                self?.handle(event) ?? false
             }
+            return isSwallowed ? nil : event
         }
     }
 
     /// Swallows the second click, so it does not also hit whatever the first one opened.
-    private func handle(_ event: NSEvent) -> NSEvent? {
-        guard let click = pending else { return event }
+    /// Returns whether the event was that click.
+    private func handle(_ event: NSEvent) -> Bool {
+        guard let click = pending else { return false }
         pending = nil
 
         let distance = hypot(
             event.locationInWindow.x - click.location.x,
             event.locationInWindow.y - click.location.y
         )
-        guard event.clickCount == 2, event.window === click.window, distance <= 5 else { return event }
+        guard event.clickCount == 2, event.window === click.window, distance <= 5 else { return false }
 
         click.action()
-        return nil
+        return true
     }
 }
