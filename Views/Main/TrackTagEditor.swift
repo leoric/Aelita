@@ -87,7 +87,9 @@ struct TagForm {
     var compilation: TagCompilationState
 
     init(fullTracks: [FullTrack]) {
-        let editable = fullTracks.filter { TagWriter.supports(url: $0.url) }
+        let supported = fullTracks.filter { TagWriter.supports(url: $0.url) }
+        // With nothing editable the fields still show what the tracks hold.
+        let editable = supported.isEmpty ? fullTracks : supported
         var initial: [TagField: String] = [:]
         var mixed: Set<TagField> = []
         for field in TagField.allCases {
@@ -166,7 +168,7 @@ struct TrackTagEditor: View {
     let tracks: [Track]
     /// The same tracks, loaded in full, that the fields are filled from.
     let fullTracks: [FullTrack]
-    /// Shown above Year; not a tag, so the panel supplies it.
+    /// Shown above the compilation checkbox; not a tag, so the panel supplies it.
     let durationControl: AnyView?
     let onApplied: () -> Void
 
@@ -222,11 +224,10 @@ struct TrackTagEditor: View {
     // MARK: - Body
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+
             VStack(spacing: 8) {
-                textRow(.title)
-                textRow(.artist)
-                textRow(.album)
                 textRow(.albumArtist)
                 textRow(.composer)
                 textRow(.genre)
@@ -241,7 +242,6 @@ struct TrackTagEditor: View {
                     }
                 }
                 compilationRow
-                if isDirty { actionRow }
             }
             .padding(12)
             .background(
@@ -249,7 +249,7 @@ struct TrackTagEditor: View {
                     .fill(.thinMaterial)
             )
 
-            if skippedCount > 0 {
+            if skippedCount > 0, editableCount > 0 {
                 Text("\(skippedCount) tracks in unsupported formats can't be edited and will be skipped.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -272,19 +272,18 @@ struct TrackTagEditor: View {
             : String(localized: "Remove \(names)?")
     }
 
-    // MARK: - Actions
+    // MARK: - Header
 
-    /// Revert and Save, at the bottom of the fields once something was edited. They sit below
-    /// the fields so that showing them does not move the fields.
-    private var actionRow: some View {
-        HStack {
-            Spacer()
-            Button("Revert", action: revert)
-            Button("Save", action: save)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
+    /// Title, artist and album under the cover art: centered, without labels.
+    private var header: some View {
+        VStack(spacing: 4) {
+            textField(.title, alignment: .center, lineLimit: 2)
+                .font(.title2.weight(.semibold))
+            textField(.artist, color: .secondary, alignment: .center, lineLimit: 2)
+                .font(.system(size: 16))
+            textField(.album, color: .secondary, alignment: .center, lineLimit: 2)
+                .font(.system(size: 14))
         }
-        .controlSize(.small)
     }
 
     // MARK: - Rows
@@ -293,6 +292,7 @@ struct TrackTagEditor: View {
         HStack(spacing: 12) {
             rowLabel(field.label)
             textField(field)
+                .font(.system(size: 13))
                 .frame(maxWidth: narrow ? 90 : .infinity)
             if narrow { Spacer(minLength: 0) }
         }
@@ -301,29 +301,39 @@ struct TrackTagEditor: View {
     private func pairRow(number: TagField, total: TagField) -> some View {
         HStack(spacing: 12) {
             rowLabel(number.label)
-            textField(number).frame(width: 50)
+            textField(number).font(.system(size: 13)).frame(width: 50)
             Text("of").foregroundColor(.secondary)
-            textField(total).frame(width: 50)
+            textField(total).font(.system(size: 13)).frame(width: 50)
             Spacer(minLength: 0)
         }
     }
 
-    /// Sits in the label column, beside the compilation checkbox.
-    @ViewBuilder private var undoButton: some View {
-        if libraryManager.lastTagEdit != nil {
-            Button("Undo Last Edit", action: undo)
-                .controlSize(.small)
-                .fixedSize()
+    /// Sits in the label column, beside the compilation checkbox: Revert and Save while
+    /// something is edited, otherwise Undo Last Edit.
+    @ViewBuilder private var editButtons: some View {
+        Group {
+            if isDirty {
+                HStack(spacing: 4) {
+                    Button("Revert", action: revert)
+                    Button("Save", action: save)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canSave)
+                }
+            } else if libraryManager.lastTagEdit != nil {
+                Button("Undo Last Edit", action: undo)
+            }
         }
+        .controlSize(.small)
+        .fixedSize()
     }
 
     private var compilationRow: some View {
         HStack(spacing: 12) {
-            // The clear view holds the column even with nothing to undo, and the overlay
-            // keeps the button from changing the row's height.
+            // The clear view holds the column even with no buttons, and the overlay
+            // keeps them from changing the row's height.
             Color.clear
                 .frame(width: 100, height: 0)
-                .overlay(alignment: .trailing) { undoButton }
+                .overlay(alignment: .trailing) { editButtons }
             Button(action: cycleCompilation) {
                 HStack(spacing: 6) {
                     Image(systemName: compilationIcon)
@@ -346,6 +356,7 @@ struct TrackTagEditor: View {
     }
 
     private func cycleCompilation() {
+        guard editableCount > 0 else { return refuseEdit() }
         form.compilation = compilation == .on ? .off : .on
     }
 
@@ -359,20 +370,30 @@ struct TrackTagEditor: View {
     /// Plain text until double-clicked; then a text field until Return, Escape or focus loss.
     /// Editing only changes the form: nothing reaches the files until Save.
     @ViewBuilder
-    private func textField(_ field: TagField) -> some View {
+    private func textField(
+        _ field: TagField,
+        color: Color = .primary,
+        alignment: Alignment = .leading,
+        lineLimit: Int = 1
+    ) -> some View {
         Group {
             if editingField == field {
                 TextField("", text: binding(for: field))
                     .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(alignment == .center ? .center : .leading)
                     .focused($focusedField, equals: field)
                     .onSubmit { editingField = nil }
                     .onExitCommand { cancelEditing(field) }
                     .onAppear { DispatchQueue.main.async { focusedField = field } }
             } else {
-                displayText(for: field)
-                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                displayText(for: field, color: color)
+                    .lineLimit(lineLimit)
+                    .multilineTextAlignment(alignment == .center ? .center : .leading)
+                    .frame(maxWidth: .infinity, minHeight: 22, alignment: alignment)
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { beginEditing(field) }
+                    .onTapGesture(count: 2) {
+                        if editableCount > 0 { beginEditing(field) } else { refuseEdit() }
+                    }
                     .help(String(localized: "Double-click to edit"))
                     .accessibilityIdentifier("tag-\(field)")
             }
@@ -386,7 +407,7 @@ struct TrackTagEditor: View {
         }
     }
 
-    private func displayText(for field: TagField) -> some View {
+    private func displayText(for field: TagField, color: Color) -> some View {
         let text = values[field] ?? ""
         let isPending = touched.contains(field)
         return Group {
@@ -396,12 +417,20 @@ struct TrackTagEditor: View {
                     .italic(mixedFields.contains(field) && !isPending)
             } else {
                 Text(text)
-                    .foregroundColor(isPending ? .accentColor : .primary)
+                    .foregroundColor(isPending ? .accentColor : color)
             }
         }
-        .font(.system(size: 13))
-        .lineLimit(1)
         .truncationMode(.tail)
+    }
+
+    /// An edit was asked for and none of the shown tracks can take it.
+    private func refuseEdit() {
+        let supported = tracks.contains { TagWriter.supports(url: $0.url) }
+        CursorBalloon.show(
+            supported
+                ? String(localized: "This track can't be edited")
+                : String(localized: "Format not supported for editing")
+        )
     }
 
     private func beginEditing(_ field: TagField) {

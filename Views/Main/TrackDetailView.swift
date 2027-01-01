@@ -95,20 +95,17 @@ struct TrackDetailView: View {
 
                             if fullTracks.count > 1 {
                                 selectionSummary
-                            } else if !canEditTags {
-                                // Editable tracks show these values in the tag fields below.
-                                trackInfoSection(for: fullTrack)
                             }
 
-                            if canEditTags {
-                                TrackTagEditor(
-                                    tracks: tracks,
-                                    fullTracks: fullTracks,
-                                    durationControl: fullTracks.count <= 1 ? trimControl : nil,
-                                    onApplied: reloadAfterEdit
-                                )
-                                .id(editorGeneration)
-                            }
+                            // Every library track gets the same layout; the editor itself
+                            // refuses edits for the ones that can't take them.
+                            TrackTagEditor(
+                                tracks: tracks,
+                                fullTracks: fullTracks,
+                                durationControl: fullTracks.count <= 1 ? trimControl : nil,
+                                onApplied: reloadAfterEdit
+                            )
+                            .id(editorGeneration)
 
                             if fullTracks.count <= 1 {
                                 let statistics = statisticsItems(for: fullTrack)
@@ -116,7 +113,7 @@ struct TrackDetailView: View {
                                     metadataSection(title: nil, items: statistics)
                                 }
 
-                                // Combined Track Information section
+                                // What the tags section above does not already show
                                 let items = trackInformationItems(for: fullTrack)
                                 if !items.isEmpty {
                                     metadataSection(title: nil, items: items)
@@ -335,10 +332,6 @@ struct TrackDetailView: View {
         }
     }
 
-    private var canEditTags: Bool {
-        tracks.contains(where: LibraryManager.canEditTags)
-    }
-
     /// Several tracks are selected and they do not share an album, so there is no one cover.
     private var hasMixedArtwork: Bool {
         fullTracks.count > 1 && Set(fullTracks.map(\.album)).count > 1
@@ -396,9 +389,14 @@ struct TrackDetailView: View {
                 NotInLibraryBadge()
                 Text(track.title)
                     .font(.title2.weight(.semibold))
+                    .onTapGesture(count: 2) { refuseExternalEdit(track) }
                 Text(track.displayArtist)
+                    .font(.system(size: 16))
+                    .onTapGesture(count: 2) { refuseExternalEdit(track) }
                 Text(track.displayAlbum)
+                    .font(.system(size: 14))
                     .foregroundColor(.secondary)
+                    .onTapGesture(count: 2) { refuseExternalEdit(track) }
                 Text(HelperUtils.formattedShortDuration(track.duration))
                     .monospacedDigit()
                 Text("Favorites, playlists, play counts and tag editing need the file to be in your library.")
@@ -416,6 +414,14 @@ struct TrackDetailView: View {
             .padding(.vertical, 18)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func refuseExternalEdit(_ track: Track) {
+        CursorBalloon.show(
+            TagWriter.supports(url: track.url)
+                ? String(localized: "This track can't be edited")
+                : String(localized: "Format not supported for editing")
+        )
     }
 
     @ViewBuilder
@@ -537,39 +543,6 @@ struct TrackDetailView: View {
         }
     }
 
-    // MARK: - Track Info Section
-
-    private func trackInfoSection(for fullTrack: FullTrack) -> some View {
-        VStack(spacing: 8) {
-            Text(fullTrack.title)
-                .font(.title2)
-                .fontWeight(.semibold)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .textSelection(.enabled)
-
-            Text(LibraryFilterType.artists.localizedDisplay(fullTrack.artist))
-                .font(.title3)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .textSelection(.enabled)
-
-            if !fullTrack.album.isEmpty && fullTrack.album != "Unknown Album" {
-                Text(fullTrack.album)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-            }
-            
-            if fullTrack.isLossless {
-                LosslessLabel()
-            }
-        }
-    }
-
     // MARK: - Metadata Section Builder
 
     /// A value of the Details list: plain text, or one of the editable controls.
@@ -587,8 +560,6 @@ struct TrackDetailView: View {
             TrackRatingControl(rating: summary.value, isMixed: summary.isMixed) { newRating in
                 playlistManager.setRating(newRating, for: tracks)
             }
-        case DetailControl.duration:
-            trimControl
         default:
             Text(item.value)
                 .font(.system(size: 13))
@@ -668,67 +639,15 @@ struct TrackDetailView: View {
     private func trackInformationItems(for fullTrack: FullTrack) -> [(label: String, value: String)] {
         var items: [(label: String, value: String)] = []
 
-        appendBasicTrackInfo(fullTrack, to: &items)
-        appendExtendedTrackInfo(fullTrack.extendedMetadata, to: &items)
-        appendPlaybackTrackInfo(fullTrack, to: &items)
-
-        if canEditTags {
-            // These are editable in the Tags section above.
-            let editable: Set<String> = [
-                String(localized: "Album"), String(localized: "Album Artist"),
-                String(localized: "Track"), String(localized: "Disc"),
-                String(localized: "Genre"), String(localized: "Year"),
-                String(localized: "Composer"), String(localized: "Compilation"),
-                String(localized: "Duration")
-            ]
-            items.removeAll { editable.contains($0.label) }
-        }
-
-        return items
-    }
-
-    private func appendBasicTrackInfo(_ fullTrack: FullTrack, to items: inout [(label: String, value: String)]) {
-        if !fullTrack.album.isEmpty && fullTrack.album != "Unknown Album" {
-            items.append((String(localized: "Album"), fullTrack.album))
-        }
-
-        if let albumArtist = fullTrack.albumArtist, !albumArtist.isEmpty {
-            items.append((String(localized: "Album Artist"), albumArtist))
-        }
-
-        items.append((String(localized: "Duration"), DetailControl.duration))
-
-        if let trackNumber = fullTrack.trackNumber {
-            var trackStr = "\(trackNumber)"
-            if let totalTracks = fullTrack.totalTracks {
-                trackStr = String(localized: "\(trackNumber) of \(totalTracks)")
-            }
-            items.append((String(localized: "Track"), trackStr))
-        }
-
-        if let discNumber = fullTrack.discNumber {
-            var discStr = "\(discNumber)"
-            if let totalDiscs = fullTrack.totalDiscs {
-                discStr = String(localized: "\(discNumber) of \(totalDiscs)")
-            }
-            items.append((String(localized: "Disc"), discStr))
-        }
-
-        if !fullTrack.genre.isEmpty && fullTrack.genre != "Unknown Genre" {
-            items.append((String(localized: "Genre"), fullTrack.genre))
-        }
-
-        if !fullTrack.year.isEmpty && fullTrack.year != "Unknown Year" {
-            items.append((String(localized: "Year"), fullTrack.year))
-        }
-
-        if !fullTrack.composer.isEmpty && fullTrack.composer != "Unknown Composer" {
-            items.append((String(localized: "Composer"), fullTrack.composer))
-        }
-
         if let originalDate = fullTrack.originalReleaseDate, !originalDate.isEmpty {
             items.append((String(localized: "Original Release"), formatDate(originalDate)))
         }
+        appendExtendedTrackInfo(fullTrack.extendedMetadata, to: &items)
+        if let bpm = fullTrack.bpm, bpm > 0 {
+            items.append((String(localized: "BPM"), "\(bpm)"))
+        }
+
+        return items
     }
 
     private func appendExtendedTrackInfo(_ extendedMetadata: ExtendedMetadata?, to items: inout [(label: String, value: String)]) {
@@ -752,16 +671,6 @@ struct TrackDetailView: View {
 
         if let isrc = ext.isrc, !isrc.isEmpty {
             items.append((String(localized: "ISRC"), isrc))
-        }
-    }
-
-    private func appendPlaybackTrackInfo(_ fullTrack: FullTrack, to items: inout [(label: String, value: String)]) {
-        if let bpm = fullTrack.bpm, bpm > 0 {
-            items.append((String(localized: "BPM"), "\(bpm)"))
-        }
-
-        if fullTrack.compilation {
-            items.append((String(localized: "Compilation"), String(localized: "Yes")))
         }
     }
 
@@ -825,7 +734,6 @@ struct TrackDetailView: View {
 private enum DetailControl {
     static let loved = "\u{1}loved"
     static let rating = "\u{1}rating"
-    static let duration = "\u{1}duration"
 }
 
 // MARK: - Duration and Trim
