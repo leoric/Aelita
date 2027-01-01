@@ -17,6 +17,8 @@
 - Everything you'd expect from a music player!
 - Supports over 40 audio file formats. See [Supported Formats](#supported-formats) for the complete list.
 - Map your music folders and browse your library in an organized view.
+- Connect a Navidrome or other Subsonic server and use its songs alongside your local music. See [Subsonic / Navidrome](#-subsonic--navidrome).
+- Browse and play single-file album rips track by track with CUE sheets. See [CUE Sheets](#-cue-sheets).
 - Stream Internet Radio and organize saved stations into collections.
 - Synced lyrics of a playing track when available, including ability to download missing lyrics.
 - Create, import or export playlists.
@@ -72,8 +74,53 @@ Aelita imports and plays the 46 file extensions below. The equivalent in-app lis
 
 **Not supported**: DRM-protected files (`.m4p`, `.aa`, `.aax`), audiobook containers (`.m4b`), tracker modules (`.mod`, `.it`, `.s3m`, `.xm`), RealAudio (`.ra`, `.ram`), and MIDI (`.mid`, `.midi`).
 
-Starting 1.7, Aelita no longer supports or imports the tracker-module formats
-MOD, IT, S3M, and XM that were supported in 1.6.x.
+### 🌐 Subsonic / Navidrome
+
+Aelita can add the songs of a [Navidrome](https://www.navidrome.org/) server, or another server that implements the
+[OpenSubsonic](https://opensubsonic.netlify.app/) API, to your library.
+
+To connect, open **Settings > Integrations > Subsonic / Navidrome**, enter the server address, username and password,
+and click **Connect**. An address without `http://` or `https://` is treated as `http://`. Use HTTPS for any server
+reached over a network you don't trust. One server can be connected at a time.
+
+- **Syncing**: the server appears as a library folder. It is synced when you connect, edit the connection or refresh the
+  library yourself. Automatic background refreshes skip it. Songs removed from the server are removed from the library
+  at the next sync. A full re-scan re-imports the details of every song.
+- **Playback**: Aelita requests the original file, without transcoding, and downloads it before playing. The next song
+  is fetched in advance. Downloaded copies are kept in a cache of about 4 GB, where the least recently used are deleted
+  first. Cached songs can be played while the server is unreachable.
+- **Read-only**: server songs can't be tag-edited, consolidated or moved to the Bin. Exporting track files only works
+  for songs that are currently cached.
+- **Local statistics**: ratings, favorites and play counts are kept in Aelita's database. They are not sent to or
+  imported from the server, and neither are server playlists.
+- **Editing the connection**: **Edit** changes the address, username or password. If the new details would drop tracks
+  from your library, Aelita asks first.
+- **Disconnecting**: removes the server's tracks, cached songs and saved password from this Mac. Nothing is changed on
+  the server.
+
+### 💿 CUE Sheets
+
+When a watched folder contains a `.cue` sheet that indexes several tracks inside one audio file, such as a whole-disc
+FLAC or APE rip, Aelita lists each track separately. There is nothing to set up, and your files are not split or modified.
+
+- **Matching the audio**: the sheet's `FILE` line is used. If it still names the original `.wav` of a rip that has since
+  been compressed, the file with the same name and a different extension is found.
+- **Duplicates**: the audio file itself is not listed next to its tracks. Any other `.ape`, `.wav`, `.flac`, `.wv` or
+  `.tta` files in the same folder as a working sheet are hidden too, so keep unrelated tracks in another folder.
+- **One file per track**: sheets like this are ignored, and the files are imported as normal tracks.
+- **Several sheets for one rip**: the one named after the audio file is preferred.
+- **Metadata**: titles, performers, songwriters and ISRCs come from the sheet, as do the album title, genre, date and
+  disc numbers (`REM GENRE`, `DATE`, `DISCNUMBER`, `TOTALDISCS`). Where the sheet has no value, the audio file's tags are
+  used in most cases. Artwork comes from the audio file or its folder.
+- **Text encoding**: UTF-8, UTF-16, Shift-JIS (Japanese), Windows-1251 (Cyrillic) and Windows-1252 (Western) sheets are
+  detected automatically.
+- **Playback**: consecutive tracks of the same file play through without a break.
+- **Read-only**: CUE tracks can't be tag-edited, consolidated, moved to the Bin or exported as separate files. Ratings,
+  favorites and play counts are kept in Aelita's database.
+
+Only external `.cue` files are read, not CUE sheets embedded in audio tags.
+
+> **Note**: M3U playlists exported from Aelita point CUE and server tracks at paths that other players can't open.
 
 ###  Requirements
 
@@ -161,6 +208,8 @@ list these in Explr's `library.database_search`.
     - Fetch artist images from online sources (disabled by default)
     - Download track lyrics from the internet (disabled by default)
     - Stream Internet Radio stations (disabled by default)
+    - Sync and stream from a Subsonic / Navidrome server (only once you connect one)
+      - The password is stored in the macOS Keychain.
     - ListenBrainz scrobbling (disabled by default)
       - Your user token is stored in a plaintext file next to the library database, readable only by your user account (permissions 600).
       - Optionally, it can be stored in macOS Keychain instead.
