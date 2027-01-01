@@ -1307,12 +1307,30 @@ final class TrackArtworkCache: @unchecked Sendable {
     private static let pixelSize = Int(ViewDefaults.listArtworkSize * 2)
     private static let bytesPerImage = pixelSize * pixelSize * 4
 
+    /// Covers added since rows were loaded. Lists hold copies of their tracks, so a row
+    /// without artwork looks its new cover up here, whichever list it belongs to.
+    private var addedCovers: [Int64: ArtworkReference] = [:]
+    private let addedCoversLock = NSLock()
+
+    func addCovers(_ covers: [Int64: ArtworkReference]) {
+        addedCoversLock.withLock { addedCovers.merge(covers) { _, new in new } }
+    }
+
+    private func withAddedCover(_ track: Track) -> Track {
+        guard !track.hasArtwork, let id = track.trackId,
+              let reference = addedCoversLock.withLock({ addedCovers[id] }) else { return track }
+        var covered = track
+        covered.artworkReference = reference
+        return covered
+    }
+
     init() {
         cache.countLimit = 500
         cache.totalCostLimit = 32 * 1024 * 1024
     }
 
     func artworkIdentity(for track: Track) -> String {
+        let track = withAddedCover(track)
         // One cache entry per stored cover, however many tracks use it.
         if let reference = track.artworkReference {
             return "\(reference.identity)-trackCell"
@@ -1331,6 +1349,7 @@ final class TrackArtworkCache: @unchecked Sendable {
     }
 
     func loadImage(for track: Track) async -> NSImage? {
+        let track = withAddedCover(track)
         let key = cacheKey(for: track)
 
         if let cached = cache.object(forKey: key) {
@@ -1388,6 +1407,7 @@ private struct TrackTitleCell: View {
     var rating: Int?
     var onRate: ((Int?) -> Void)?
 
+    @State private var coverRevision = 0
     @State private var artworkImage: NSImage?
 
     var body: some View {
@@ -1462,7 +1482,12 @@ private struct TrackTitleCell: View {
 
             Spacer()
         }
-        .task(id: TrackArtworkCache.shared.artworkIdentity(for: track)) {
+        .onReceive(NotificationCenter.default.publisher(for: .trackCoversAdded)) { notification in
+            guard let ids = notification.object as? Set<Int64>,
+                  let id = track.trackId, ids.contains(id) else { return }
+            coverRevision += 1
+        }
+        .task(id: "\(TrackArtworkCache.shared.artworkIdentity(for: track))-\(coverRevision)") {
             await loadArtwork()
         }
     }

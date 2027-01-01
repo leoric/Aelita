@@ -387,6 +387,7 @@ private struct TrackListRow: View {
     @Environment(\.controlActiveState)
     private var controlActiveState
 
+    @State private var coverRevision = 0
     @State private var artworkImage: NSImage?
     @State private var isHovering = false
 
@@ -525,7 +526,12 @@ private struct TrackListRow: View {
         .animation(.none, value: isSelected)
         // Attached here rather than to the row: this view only exists while expanded, so
         // switching back to expanded starts the load rather than reusing a stale task.
-        .task(id: TrackArtworkCache.shared.artworkIdentity(for: track)) {
+        .onReceive(NotificationCenter.default.publisher(for: .trackCoversAdded)) { notification in
+            guard let ids = notification.object as? Set<Int64>,
+                  let id = track.trackId, ids.contains(id) else { return }
+            coverRevision += 1
+        }
+        .task(id: "\(TrackArtworkCache.shared.artworkIdentity(for: track))-\(coverRevision)") {
             await loadArtwork()
         }
     }

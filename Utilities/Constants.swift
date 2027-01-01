@@ -391,6 +391,8 @@ extension Notification.Name {
     /// new copies and `"identityMap"` ([UUID: UUID]) maps each replaced `Track.id` to its
     /// successor, so views can keep their selection.
     static let tracksReplaced = Notification.Name("tracksReplaced")
+    /// Covers were added; the object is the `Set<Int64>` of track ids that now have one.
+    static let trackCoversAdded = Notification.Name("trackCoversAdded")
     /// Posted when what a view shows of some tracks must be read from the database again,
     /// after an undo or a failed edit.
     static let trackTagsReloadNeeded = Notification.Name("trackTagsReloadNeeded")

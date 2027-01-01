@@ -28,6 +28,20 @@ extension DatabaseManager {
         }
     }
 
+    /// The artwork of the given tracks and of every track on the given albums.
+    func artworkReferences(trackIds: Set<Int64>, albumIds: Set<Int64>) throws -> [Int64: ArtworkReference] {
+        try dbQueue.read { db in
+            var tracks = try Track
+                .filter(trackIds.contains(Track.Columns.trackId) || albumIds.contains(Track.Columns.albumId))
+                .fetchAll(db)
+            try populateArtworkReferences(&tracks, db: db)
+            return Dictionary(tracks.compactMap { track in
+                guard let id = track.trackId, let reference = track.artworkReference else { return nil }
+                return (id, reference)
+            }) { first, _ in first }
+        }
+    }
+
     /// The reference to an already stored image, or nil if these bytes aren't stored.
     func artworkReference(for data: Data) -> ArtworkReference? {
         do {

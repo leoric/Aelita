@@ -156,6 +156,17 @@ enum CoverArtSetter {
         }
         guard anySaved else { return [:] }
 
+        // The write covers whole albums, including tracks that weren't selected.
+        do {
+            let added = try libraryManager.databaseManager.artworkReferences(
+                trackIds: Set(covers.keys), albumIds: coveredAlbums
+            )
+            TrackArtworkCache.shared.addCovers(added)
+            NotificationCenter.default.post(name: .trackCoversAdded, object: Set(added.keys))
+        } catch {
+            Logger.error("Failed to look up the new covers: \(error)")
+        }
+
         NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
         return covers
     }
