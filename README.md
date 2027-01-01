@@ -452,8 +452,8 @@ Without create-dmg the script uses `hdiutil`.
 
 ## 📝 License
 
-- Aelita is licensed under [MIT](LICENSE). It is derived from [Petrichor](https://github.com/kushalpandya/Petrichor), Copyright (c) 2025-2026 Kushal Pandya, also MIT.
+- Aelita is licensed under [MIT](LICENSE). © 2026-2027 leoric. It is derived from [Petrichor](https://github.com/kushalpandya/Petrichor), © 2025-2026 Kushal Pandya, also MIT.
 - GRDB.swift and Sparkle are licensed under MIT.
 - The playback engine and metadata reader come from [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (proprietary, binary distribution), which dynamically links FFmpeg (LGPL-2.1-or-later) and statically embeds TagLib (MPL-1.1).
 
-For complete third-party license information, see [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)
+For complete third-party license information, see [Acknowledgements.md](Resources/Acknowledgements.md)

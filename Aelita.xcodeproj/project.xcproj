@@ -86,7 +86,6 @@
     { "path": ".gitignore" },
     { "path": ".swiftlint.yml" },
     { "path": "README.md" },
-    { "path": "ACKNOWLEDGEMENTS.md" },
     { "path": "AelitaApp.swift", "target-membership": [ "Aelita/compile-sources" ] },
     { "path": "<PRODUCTS>/AelitaTests.xctest", "id": "A11A0E57000000000000F001", "type": "wrapper.cfbundle", "index": false },
     { "path": "<PRODUCTS>/Aelita Dev.app", "id": "550F4A0E2DB45B1A005F794E", "type": "wrapper.application", "index": false },
