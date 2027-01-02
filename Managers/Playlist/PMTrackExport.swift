@@ -10,6 +10,23 @@ import AppKit
 import Foundation
 
 extension PlaylistManager {
+    // MARK: - What can be exported
+
+    /// Splits off the tracks with no whole file to copy: CUE tracks, which are parts of a
+    /// file, and server songs that haven't been downloaded.
+    static func exportable(_ tracks: [Track]) -> (tracks: [Track], omittedCount: Int) {
+        let exportable = tracks.filter { $0.segment == nil && RemoteTrackCache.isReady($0.url) }
+        return (exportable, tracks.count - exportable.count)
+    }
+
+    private static func reportOmitted(_ count: Int) {
+        guard count > 0 else { return }
+        NotificationManager.shared.addMessage(
+            .info,
+            String(localized: "Left \(count) tracks out of the export: they are part of a CUE sheet or not downloaded yet")
+        )
+    }
+
     // MARK: - Selection
 
     /// Ask for a folder and copy the files of `tracks` directly into it, without subfolders.
@@ -23,12 +40,18 @@ extension PlaylistManager {
     @MainActor
     private func presentExportTracksPanel(for tracks: [Track]) {
         guard !tracks.isEmpty else { return }
+        let (exportable, omittedCount) = Self.exportable(tracks)
+        guard !exportable.isEmpty else {
+            // Nothing to copy, so don't ask for a folder.
+            Self.reportOmitted(omittedCount)
+            return
+        }
 
         let panel = NSOpenPanel()
         panel.title = String(localized: "Export Tracks")
-        panel.message = tracks.count == 1
+        panel.message = exportable.count == 1
             ? String(localized: "Choose where to copy the track file.")
-            : String(localized: "Choose where to copy the \(tracks.count) track files.")
+            : String(localized: "Choose where to copy the \(exportable.count) track files.")
         panel.prompt = String(localized: "Export")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -70,6 +93,11 @@ extension PlaylistManager {
     @MainActor
     private func presentExportPlaylistTracksPanel(for playlist: Playlist, tracks: [Track]) {
         let playlistName = DefaultPlaylists.displayName(for: playlist)
+        let (exportable, omittedCount) = Self.exportable(tracks)
+        guard !exportable.isEmpty else {
+            Self.reportOmitted(omittedCount)
+            return
+        }
 
         // A save panel is the one standard panel with an editable name that defaults to the
         // playlist name; the chosen "file" is created as a folder instead.
@@ -99,14 +127,21 @@ extension PlaylistManager {
     // MARK: - Copying
 
     /// Create `destination` if needed and copy the tracks' files into it, reporting progress
-    /// and the outcome in the notification tray.
+    /// and the outcome in the notification tray. Returns the copying task, if one was started.
     @MainActor
-    private func exportTrackFiles(
+    @discardableResult
+    func exportTrackFiles(
         _ tracks: [Track],
         to destination: URL,
         destinationName: String,
         preserveFolderStructure: Bool
-    ) {
+    ) -> Task<Void, Never>? {
+        let (exportable, omittedCount) = Self.exportable(tracks)
+        guard !exportable.isEmpty else {
+            Self.reportOmitted(omittedCount)
+            return nil
+        }
+
         do {
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         } catch {
@@ -115,18 +150,17 @@ extension PlaylistManager {
                 .error,
                 String(localized: "Failed to export tracks: \(error.localizedDescription)")
             )
-            return
+            return nil
         }
 
         let files = TrackFileExporter.plan(
-            // A CUE track is part of a file and can't be copied on its own.
-            trackURLs: tracks.filter { $0.segment == nil }.map(\.url),
+            trackURLs: exportable.map(\.url),
             libraryFolderURLs: libraryManager?.folders.map(\.url) ?? [],
             preserveFolderStructure: preserveFolderStructure
         )
 
         NotificationManager.shared.startActivity(String(localized: "Exporting tracks…"))
-        Task {
+        return Task {
             let summary = await TrackFileExporter.copy(files, to: destination) { completed, total in
                 NotificationManager.shared.updateActivityProgress(current: completed, total: total)
             }
@@ -134,6 +168,7 @@ extension PlaylistManager {
             await MainActor.run {
                 NotificationManager.shared.stopActivity()
                 Self.reportTrackExport(summary, total: files.count, destinationName: destinationName)
+                Self.reportOmitted(omittedCount)
             }
         }
     }

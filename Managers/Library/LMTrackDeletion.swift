@@ -18,12 +18,14 @@ extension LibraryManager {
 
         var removable = targets
         var failedCount = 0
+        var keptCount = 0
         if mode == .moveToBin {
             let outcome = await Task.detached(priority: .userInitiated) {
                 Self.moveFilesToBin(targets)
             }.value
             removable = outcome.removable
             failedCount = outcome.failedCount
+            keptCount = outcome.keptCount
         }
 
         if !removable.isEmpty {
@@ -43,22 +45,32 @@ extension LibraryManager {
                 .error,
                 String(localized: "Couldn't move \(failedCount) files to the Bin; those tracks were kept")
             )
-        } else if !removable.isEmpty {
+        }
+        if !removable.isEmpty {
             let message = removable.count == 1
                 ? String(localized: "Deleted 1 track")
                 : String(localized: "Deleted \(removable.count) tracks")
             NotificationManager.shared.addMessage(.info, message)
         }
+        if keptCount > 0 {
+            NotificationManager.shared.addMessage(
+                .info,
+                String(localized: "Kept \(keptCount) CUE or server tracks: Move to Bin doesn't apply to them")
+            )
+        }
     }
 
     /// Files already missing count as removed: there is nothing left to keep.
-    nonisolated private static func moveFilesToBin(_ tracks: [Track]) -> (removable: [Track], failedCount: Int) {
+    nonisolated private static func moveFilesToBin(
+        _ tracks: [Track]
+    ) -> (removable: [Track], failedCount: Int, keptCount: Int) {
         var removable: [Track] = []
         var failed = 0
+        var kept = 0
         for track in tracks {
             // A virtual track has no file of its own to bin; it stays.
             guard track.isWritable else {
-                failed += 1
+                kept += 1
                 continue
             }
             guard FileManager.default.fileExists(atPath: track.url.path) else {
@@ -73,7 +85,7 @@ extension LibraryManager {
                 failed += 1
             }
         }
-        return (removable, failed)
+        return (removable, failed, kept)
     }
 
     @MainActor

@@ -91,6 +91,17 @@ struct SubsonicClient {
         return url
     }
 
+    /// An HTTPS server must not redirect to plain HTTP, which would expose the request.
+    /// A server reached over HTTP may redirect anywhere.
+    static func allowsRedirect(from base: URL, to target: URL) -> Bool {
+        base.scheme?.lowercased() != "https" || target.scheme?.lowercased() == "https"
+    }
+
+    private var redirectPolicy: AppInfo.RedirectPolicy {
+        let base = baseURL
+        return AppInfo.RedirectPolicy { Self.allowsRedirect(from: base, to: $0) }
+    }
+
     func ping() async throws {
         _ = try await request("ping.view")
     }
@@ -122,14 +133,18 @@ struct SubsonicClient {
     }
 
     func coverArt(id: String) async throws -> Data {
-        let (data, response) = try await URLSession.shared.data(from: url("getCoverArt.view", ["id": id, "size": "1200"]))
+        let (data, response) = try await AppInfo.mediaSession.data(
+            from: url("getCoverArt.view", ["id": id, "size": "1200"]), delegate: redirectPolicy
+        )
         try Self.checkMedia(response)
         return data
     }
 
     /// Downloads a song to `destination`, which appears only once the file is complete.
     func download(songId: String, to destination: URL) async throws {
-        let (temporary, response) = try await URLSession.shared.download(from: streamURL(songId: songId))
+        let (temporary, response) = try await AppInfo.mediaSession.download(
+            from: streamURL(songId: songId), delegate: redirectPolicy
+        )
         defer { try? FileManager.default.removeItem(at: temporary) }
         try Self.checkMedia(response)
         try FileManager.default.createDirectory(
@@ -176,7 +191,9 @@ struct SubsonicClient {
     }
 
     private func request(_ endpoint: String, _ parameters: [String: String] = [:]) async throws -> Body {
-        let (data, response) = try await URLSession.shared.data(from: url(endpoint, parameters))
+        let (data, response) = try await AppInfo.mediaSession.data(
+            from: url(endpoint, parameters), delegate: redirectPolicy
+        )
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw SubsonicError.http(http.statusCode)
         }

@@ -119,6 +119,85 @@ final class VirtualTrackTests: XCTestCase {
         second.source = .cue(audioPath: "/m/a/disc.flac", startMs: 5, endMs: nil)
         XCTAssertTrue(first.isContinued(by: second))
         XCTAssertFalse(second.isContinued(by: first))
+
+        second.source = .cue(audioPath: "/m/a/disc.flac", startMs: 6, endMs: nil)
+        XCTAssertFalse(first.isContinued(by: second), "a gap")
+        second.source = .cue(audioPath: "/m/a/other.flac", startMs: 5, endMs: nil)
+        XCTAssertFalse(first.isContinued(by: second), "another file")
+    }
+
+    func testTheSheetNamedAfterItsAudioWins() {
+        let text = sheet.replacingOccurrences(of: "Whole Disc.wav", with: "disc.wav")
+        // "a.cue" sorts first, so only the naming rule can make "disc.cue" win.
+        let result = plan(["/m/a/a.cue": text, "/m/a/disc.cue": text], ["/m/a/disc.ape"])
+        XCTAssertEqual(result.tracks.map(\.cueURL.lastPathComponent), ["disc.cue", "disc.cue", "disc.cue"])
+    }
+
+    func testDataTracksAreLeftOut() {
+        let parsed = CueSheet.parse("""
+        FILE "disc.bin" BINARY
+          TRACK 01 MODE1/2352
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            INDEX 01 01:00:00
+        """)
+        XCTAssertEqual(parsed.tracks.map(\.number), [2])
+    }
+
+    func testMissingOrInvalidIndexes() {
+        let parsed = CueSheet.parse("""
+        FILE "disc.wav" WAVE
+          TRACK 01 AUDIO
+            INDEX 00 00:02:00
+          TRACK 02 AUDIO
+            INDEX 01 00:61:00
+          TRACK 03 AUDIO
+        """)
+        XCTAssertEqual(parsed.tracks.map(\.number), [1])
+        XCTAssertEqual(parsed.tracks.map(\.startMs), [2000])
+        XCTAssertNil(CueSheet.milliseconds(fromTimestamp: "00:00:75"))
+        XCTAssertNil(CueSheet.milliseconds(fromTimestamp: "00:00"))
+    }
+
+    func testByteOrderMarkIsStripped() {
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data("TITLE x".utf8)
+        XCTAssertEqual(CueSheet.decode(data), "TITLE x")
+    }
+
+    func testRelativeBackslashPathIsFollowed() {
+        let text = #"""
+        FILE "CD1\disc.wav" WAVE
+          TRACK 01 AUDIO
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            INDEX 01 01:00:00
+        """#
+        let result = plan(["/m/a/album.cue": text], ["/m/a/CD1/disc.flac"])
+        XCTAssertEqual(result.tracks.map(\.audioURL.path), ["/m/a/CD1/disc.flac", "/m/a/CD1/disc.flac"])
+    }
+
+    func testOneSheetCanCoverSeveralImages() {
+        let text = """
+        FILE "one.wav" WAVE
+          TRACK 01 AUDIO
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            INDEX 01 01:00:00
+        FILE "two.wav" WAVE
+          TRACK 03 AUDIO
+            INDEX 01 00:00:00
+          TRACK 04 AUDIO
+            INDEX 01 02:00:00
+        """
+        let result = plan(["/m/a/album.cue": text], ["/m/a/one.flac", "/m/a/two.flac"])
+        XCTAssertEqual(result.tracks.map(\.endMs), [60_000, nil, 120_000, nil])
+        XCTAssertEqual(result.hidden, ["/m/a/one.flac", "/m/a/two.flac"])
+    }
+
+    func testUnreadableSheetIsReported() {
+        let result = CuePlanner.plan(cueFiles: [file("/m/a/album.cue")], audioFiles: [], read: { _ in nil })
+        XCTAssertEqual(result.unreadable, ["/m/a/album.cue"])
+        XCTAssertTrue(result.tracks.isEmpty)
     }
 
     func testEditingAServerKeepsItsKey() throws {

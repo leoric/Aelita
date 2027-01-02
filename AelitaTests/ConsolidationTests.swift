@@ -522,3 +522,76 @@ extension SharedState {
         }
     }
 }
+
+// MARK: - CUE and server tracks
+
+private extension ConsolidationSandbox {
+    func setSource(_ type: String, of id: Int64) throws {
+        try library.libExec("UPDATE tracks SET source_type = ?, source_ref = 'x' WHERE id = ?", [type, id])
+    }
+}
+
+extension SharedState {
+    @Suite("Consolidation with CUE and server tracks")
+    struct VirtualConsolidationTests {
+        @Test("a server's folder is never the destination")
+        @MainActor
+        func serverFolder() async throws {
+            let cache = RemoteTrackCache.root.appendingPathComponent("test-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: cache) }
+            let box = try ConsolidationSandbox()
+            try box.addTrack("old/a.mp3", title: "One")
+            let serverId = try box.addRoot(cache)
+            var server = Folder(url: cache, id: serverId)
+            server.trackCount = 1000
+            let local = Folder(url: box.root, id: box.rootId)
+
+            #expect(LibraryManager.consolidationTarget(among: [local, server]) == nil)
+            let other = Folder(url: box.base.appendingPathComponent("Other"), id: 99)
+            #expect(LibraryManager.consolidationTarget(among: [local, server, other])?.id == box.rootId)
+
+            let preview = await box.manager.consolidationPreview(into: server)
+            await box.manager.consolidateLibrary(into: server)
+
+            #expect(preview.templateError != nil)
+            #expect(preview.moveCount == 0)
+            #expect(box.exists("old/a.mp3"))
+        }
+
+        @Test("CUE and server tracks are counted and left alone")
+        @MainActor
+        func leftAlone() async throws {
+            let box = try ConsolidationSandbox()
+            let cue = try box.addTrack("sheets/disc.cue/01.flac", title: "Cue", onDisk: false)
+            let server = try box.addTrack("server/1.flac", title: "Server")
+            try box.setSource("cue", of: cue)
+            try box.setSource("subsonic", of: server)
+
+            let preview = await box.manager.consolidationPreview(into: nil)
+            await box.manager.consolidateLibrary()
+
+            #expect(preview.leftAlone == 2)
+            #expect(preview.moveCount == 0)
+            #expect(box.exists("server/1.flac"))
+            #expect(try box.path(of: cue) == box.url("sheets/disc.cue/01.flac").path)
+        }
+
+        @Test("a disc-image format is not moved into a folder with a CUE sheet")
+        @MainActor
+        func cueFolder() async throws {
+            let box = try ConsolidationSandbox()
+            let cue = try box.addTrack("Band/Album/disc.cue/01.flac", title: "Cue", onDisk: false)
+            try box.setSource("cue", of: cue)
+            try box.addTrack("old/bonus.flac", title: "Bonus", number: 2)
+            try box.addTrack("old/other.mp3", title: "Other", number: 3)
+
+            let preview = await box.manager.consolidationPreview(into: nil)
+            await box.manager.consolidateLibrary()
+
+            #expect(preview.cueFolder == 1)
+            #expect(preview.moveCount == 1)
+            #expect(box.exists("old/bonus.flac"))
+            #expect(!box.exists("old/other.mp3"))
+        }
+    }
+}

@@ -1,12 +1,13 @@
 import Foundation
 @testable import Aelita
 
-/// Answers every request made through `AppInfo.urlSession` from a closure, and records what
+/// Answers every request made through `AppInfo.urlSession` or `AppInfo.mediaSession` from a closure, and records what
 /// was asked. Nothing reaches the network. Only serialized suites may use it.
 final class StubNetwork: URLProtocol {
     struct Reply {
         var status = 200
         var body = Data()
+        var headers: [String: String] = [:]
 
         static func json(_ object: [String: Any], status: Int = 200) -> Reply {
             Reply(status: status, body: (try? JSONSerialization.data(withJSONObject: object)) ?? Data())
@@ -87,7 +88,7 @@ final class StubNetwork: URLProtocol {
 
         guard let response = HTTPURLResponse(
             url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Length": String(reply.body.count)]
+            headerFields: reply.headers.merging(["Content-Length": String(reply.body.count)]) { _, new in new }
         ) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: reply.body)

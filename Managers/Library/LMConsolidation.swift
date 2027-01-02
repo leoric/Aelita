@@ -59,6 +59,7 @@ extension LibraryManager {
         var conflicts = 0
         var inUse = 0
         var unavailable = 0
+        var cueFolder = 0
     }
 
     private struct Batch {
@@ -80,6 +81,25 @@ extension LibraryManager {
         var failed = 0
     }
 
+    // MARK: - Destinations
+
+    /// The folders whose files are the person's own. A server's folder is a cache: a sync
+    /// forgets files the server doesn't list, and cleanup or disconnecting deletes them.
+    static func localFolders(_ folders: [Folder]) -> [Folder] {
+        folders.filter { !RemoteTrackCache.contains($0.url) }
+    }
+
+    /// With several local folders, the one with the most tracks (the first added on a tie).
+    static func consolidationTarget(among folders: [Folder]) -> Folder? {
+        let local = localFolders(folders)
+        guard local.count > 1 else { return nil }
+        return local.max { ($0.trackCount, -($0.id ?? 0)) < ($1.trackCount, -($1.id ?? 0)) }
+    }
+
+    private static var serverTargetMessage: String {
+        String(localized: "Files can't be moved into a server's folder")
+    }
+
     // MARK: - Entry point
 
     /// - Parameter target: When set, every track is moved into this library folder, whichever
@@ -87,6 +107,10 @@ extension LibraryManager {
     @MainActor
     func consolidateLibrary(into target: Folder? = nil) async {
         guard !isConsolidating, !isScanning, !isGeneratingReplayGain else { return }
+        if let target, RemoteTrackCache.contains(target.url) {
+            NotificationManager.shared.addMessage(.error, Self.serverTargetMessage)
+            return
+        }
 
         let template: FilenameTemplate
         do {
@@ -123,8 +147,10 @@ extension LibraryManager {
         }
 
         let records: [ConsolidationRecord]
+        let cueFolders: Set<String>
         do {
             records = try await databaseManager.consolidationRecords()
+            cueFolders = try await databaseManager.consolidationExclusions().cueFolders
         } catch {
             Logger.error("Failed to read tracks for consolidation: \(error)")
             NotificationManager.shared.addMessage(.error, String(localized: "Couldn't consolidate the library"))
@@ -144,7 +170,7 @@ extension LibraryManager {
         let plan = await Task.detached(priority: .userInitiated) {
             Self.planMoves(
                 records: records, roots: roots, target: targetRoot, template: template,
-                tracksInUse: tracksInUse, journal: journal
+                tracksInUse: tracksInUse, cueFolders: cueFolders, journal: journal
             )
         }.value
 
@@ -205,7 +231,8 @@ extension LibraryManager {
 
         let summary = "moved \(committed.count) files in \(batches.count) batches, "
             + "\(plan.alreadyInPlace) already in place, \(plan.conflicts) skipped (name taken), "
-            + "\(plan.inUse) skipped (in use), \(plan.unavailable) skipped (not found), \(failed) failed"
+            + "\(plan.inUse) skipped (in use), \(plan.unavailable) skipped (not found), "
+            + "\(plan.cueFolder) skipped (CUE folder), \(failed) failed"
         journal.note("Finished: " + summary)
         if aborted {
             Logger.error("Consolidation stopped early: \(summary), log: \(journal.url.path)")
@@ -265,6 +292,10 @@ extension LibraryManager {
         var conflicts = 0
         var inUse = 0
         var unavailable = 0
+        /// Moves skipped because the new folder has a CUE sheet.
+        var cueFolder = 0
+        /// CUE and server tracks, which consolidation doesn't move.
+        var leftAlone = 0
         /// Set when the template can't be used; nothing else is filled in then.
         var templateError: String?
     }
@@ -279,7 +310,12 @@ extension LibraryManager {
             return ConsolidationPreview(templateError: error.localizedDescription)
         }
 
-        guard let records = try? await databaseManager.consolidationRecords() else {
+        if let target, RemoteTrackCache.contains(target.url) {
+            return ConsolidationPreview(templateError: Self.serverTargetMessage)
+        }
+
+        guard let records = try? await databaseManager.consolidationRecords(),
+              let exclusions = try? await databaseManager.consolidationExclusions() else {
             return ConsolidationPreview(templateError: String(localized: "Couldn't read the library"))
         }
 
@@ -295,12 +331,14 @@ extension LibraryManager {
         return await Task.detached(priority: .userInitiated) {
             let plan = Self.planMoves(
                 records: records, roots: roots, target: targetRoot, template: template,
-                tracksInUse: tracksInUse, journal: nil
+                tracksInUse: tracksInUse, cueFolders: exclusions.cueFolders, journal: nil
             )
             var preview = ConsolidationPreview(
                 moveCount: plan.moves.count, alreadyInPlace: plan.alreadyInPlace, conflicts: plan.conflicts,
                 inUse: plan.inUse, unavailable: plan.unavailable
             )
+            preview.cueFolder = plan.cueFolder
+            preview.leftAlone = exclusions.leftAlone
             let ordered = Self.makeBatches(plan.moves).flatMap(\.moves)
             let shown = Self.previewRows(for: ordered, roots: roots, limit: ConsolidationPreview.rowLimit)
             preview.rows = shown.rows
@@ -393,6 +431,7 @@ extension LibraryManager {
         target: (id: Int64, url: URL)?,
         template: FilenameTemplate,
         tracksInUse: Set<Int64>,
+        cueFolders: Set<String>,
         journal: ConsolidationJournal?
     ) -> Plan {
         var plan = Plan()
@@ -433,6 +472,15 @@ extension LibraryManager {
 
             if destination.path == source.path {
                 plan.alreadyInPlace += 1
+                continue
+            }
+
+            // A scan hides disc-image formats next to a CUE sheet, so the track would vanish.
+            let destinationFolder = destination.standardizedFileURL.deletingLastPathComponent().path.lowercased()
+            if CuePlanner.discImageExtensions.contains(destination.pathExtension.lowercased()),
+               cueFolders.contains(destinationFolder) {
+                journal?.skipped("CUE-FOLDER", path: record.path)
+                plan.cueFolder += 1
                 continue
             }
 
@@ -786,7 +834,8 @@ extension LibraryManager {
                 ? String(localized: "Moved 1 file")
                 : String(localized: "Moved \(moved) files")
             NotificationManager.shared.addMessage(.info, message)
-        } else if !aborted, failed == 0, plan.conflicts == 0, plan.inUse == 0 {
+        } else if !aborted, failed == 0, plan.conflicts == 0, plan.inUse == 0,
+                  plan.cueFolder == 0 {
             NotificationManager.shared.addMessage(.info, String(localized: "The library is already consolidated"))
         }
 
@@ -794,6 +843,12 @@ extension LibraryManager {
             NotificationManager.shared.addMessage(
                 .warning,
                 String(localized: "Skipped \(plan.conflicts) files because a file with the new name already exists")
+            )
+        }
+        if plan.cueFolder > 0 {
+            NotificationManager.shared.addMessage(
+                .warning,
+                String(localized: "Skipped \(plan.cueFolder) files whose new folder has a CUE sheet")
             )
         }
         if plan.unavailable > 0 {

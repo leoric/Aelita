@@ -22,10 +22,8 @@ struct ConsolidateLibrarySheet: View {
     /// The sheet's padding, plus the table's borders and vertical scroller.
     private static let tableInsets: CGFloat = 64
 
-    /// With several library folders, the one with the most tracks (the first added on a tie).
     private var largestFolder: Folder? {
-        guard libraryManager.folders.count > 1 else { return nil }
-        return libraryManager.folders.max { ($0.trackCount, -($0.id ?? 0)) < ($1.trackCount, -($1.id ?? 0)) }
+        LibraryManager.consolidationTarget(among: libraryManager.folders)
     }
 
     private var target: Folder? { mergeIntoLargest ? largestFolder : nil }
@@ -197,7 +195,7 @@ struct ConsolidateLibrarySheet: View {
 
     private func folderChoice(_ largest: Folder) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("You have \(libraryManager.folders.count) library folders.")
+            Text("You have \(LibraryManager.localFolders(libraryManager.folders).count) library folders.")
                 .font(.system(size: 12))
             Picker("", selection: $mergeIntoLargest) {
                 Text("Keep each library folder separate").tag(false)
@@ -285,6 +283,12 @@ struct ConsolidateLibrarySheet: View {
             parts.append(String(localized: "\(preview.conflicts) skipped: the new name is taken"))
         }
         if preview.unavailable > 0 { parts.append(String(localized: "\(preview.unavailable) skipped: not found")) }
+        if preview.cueFolder > 0 {
+            parts.append(String(localized: "\(preview.cueFolder) skipped: the folder has a CUE sheet"))
+        }
+        if preview.leftAlone > 0 {
+            parts.append(String(localized: "\(preview.leftAlone) CUE or server tracks left alone"))
+        }
         return parts.joined(separator: " · ")
     }
 }

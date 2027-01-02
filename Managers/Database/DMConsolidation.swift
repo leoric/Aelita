@@ -66,6 +66,21 @@ extension DatabaseManager {
         }
     }
 
+    /// What consolidation has to keep clear of: the number of tracks with no file of their
+    /// own to move, and the folders holding a CUE sheet in use.
+    func consolidationExclusions() async throws -> (leftAlone: Int, cueFolders: Set<String>) {
+        try await dbQueue.read { db in
+            let leftAlone = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tracks WHERE source_type != 'file'") ?? 0
+            // A CUE track's path is `<folder>/<sheet>.cue/<number>.<extension>`.
+            let paths = try String.fetchAll(db, sql: "SELECT path FROM tracks WHERE source_type = 'cue'")
+            let folders = paths.map { path in
+                URL(fileURLWithPath: path).deletingLastPathComponent().deletingLastPathComponent()
+                    .standardizedFileURL.path.lowercased()
+            }
+            return (leftAlone, Set(folders))
+        }
+    }
+
     /// Points tracks at the files' new locations (and library folders), all or nothing.
     func applyRelocatedPaths(_ moves: [ConsolidationJournal.Move]) async throws {
         guard !moves.isEmpty else { return }

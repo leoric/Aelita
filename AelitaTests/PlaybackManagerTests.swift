@@ -521,3 +521,145 @@ extension SharedState {
         }
     }
 }
+
+// MARK: - Virtual tracks
+
+private extension Rig {
+    /// Tracks that are stretches of one file.
+    func cueTracks(_ segments: [(title: String, start: Int, end: Int?)]) throws -> [Track] {
+        let audio = directory.appendingPathComponent("disc.flac")
+        try Data("disc".utf8).write(to: audio)
+        let ids = try segments.map { segment -> Int64 in
+            let id = try library.addTrack(segment.title)
+            let path = directory.appendingPathComponent("disc.cue/\(segment.title).flac").path
+            try library.libExec(
+                """
+                UPDATE tracks SET path = ?, source_type = 'cue', source_ref = ?,
+                segment_start_ms = ?, segment_end_ms = ? WHERE id = ?
+                """,
+                [path, audio.path, segment.start, segment.end, id]
+            )
+            return id
+        }
+        let found = library.manager.getTracks(byIds: ids)
+        return ids.compactMap { id in found.first { $0.trackId == id } }
+    }
+
+    /// Server tracks that haven't been downloaded.
+    func serverTracks(_ songIds: [String], account: SubsonicAccount) throws -> [Track] {
+        let ids = try songIds.map { songId -> Int64 in
+            let id = try library.addTrack(songId)
+            let path = account.directory.appendingPathComponent("\(songId).mp3").path
+            try library.libExec(
+                "UPDATE tracks SET path = ?, source_type = 'subsonic', source_ref = ? WHERE id = ?",
+                [path, songId, id]
+            )
+            return id
+        }
+        let found = library.manager.getTracks(byIds: ids)
+        return ids.compactMap { id in found.first { $0.trackId == id } }
+    }
+}
+
+@MainActor
+private func eventually(_ condition: () -> Bool) async -> Bool {
+    let deadline = Date().addingTimeInterval(5)
+    while !condition(), Date() < deadline {
+        try? await Task.sleep(nanoseconds: 20_000_000)
+    }
+    return condition()
+}
+
+extension SharedState {
+    @Suite("Virtual track playback")
+    @MainActor
+    struct VirtualPlaybackTests {
+        @Test("a contiguous CUE track takes over without restarting the audio")
+        func gapless() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.cueTracks([("one", 0, 1000), ("two", 1000, 2000), ("three", 2000, nil)])
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+            let playing = rig.engine.queue[0]
+            let seeks = rig.engine.seeks
+            let next = try #require(rig.playlists.peekNextTrack())
+
+            #expect(rig.playback.advanceContiguously(to: next))
+            await settle()
+
+            #expect(rig.engine.currentEntryId == playing)
+            #expect(rig.engine.seeks == seeks)
+            #expect(rig.engine.entries.count == 2)
+            #expect(rig.playback.currentTrack?.title == "two")
+            #expect(rig.playback.audioPlayer.segment(of: playing) == AudioSegment(startMs: 1000, endMs: 2000))
+            rig.engine.currentPlaybackProgress = 1.25
+            #expect(rig.playback.audioPlayer.currentPlaybackProgress == 0.25)
+        }
+
+        @Test("a CUE track after a gap is not taken over")
+        func gap() async throws {
+            let rig = try Rig()
+            defer { rig.tearDown() }
+            let tracks = try rig.cueTracks([("one", 0, 1000), ("two", 1500, nil)])
+            rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+            await rig.report(.playing)
+            let next = try #require(rig.playlists.peekNextTrack())
+
+            #expect(!rig.playback.advanceContiguously(to: next))
+            #expect(rig.playback.currentTrack?.title == "one")
+        }
+
+        private func withServer(
+            status: Int, _ body: @MainActor (Rig, SubsonicAccount) async throws -> Void
+        ) async throws {
+            let defaults = SavedDefaults(["subsonicAccounts"])
+            KeychainManager.storeOverride = [:]
+            let address = try #require(URL(string: "http://stub.invalid:4533"))
+            let account = SubsonicAccount(address: address, username: "test-\(UUID().uuidString)")
+            StubNetwork.install { _ in
+                StubNetwork.Reply(status: status, body: Data("audio".utf8), headers: ["Content-Type": "audio/mpeg"])
+            }
+            let rig = try Rig()
+            defer {
+                rig.tearDown()
+                account.remove()
+                StubNetwork.remove()
+                KeychainManager.storeOverride = nil
+                defaults.restore()
+            }
+            #expect(account.save(password: "secret"))
+            try await body(rig, account)
+        }
+
+        @Test("a server song is downloaded, started, and followed by the next one")
+        func downloadThenPlay() async throws {
+            try await withServer(status: 200) { rig, account in
+                let tracks = try rig.serverTracks(["r1", "r2"], account: account)
+
+                rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+
+                let queued = await eventually { rig.engine.entries.count == 2 }
+                #expect(queued)
+                #expect(rig.queued == ["r1", "r2"])
+                #expect(rig.engine.currentIndex == 0)
+            }
+        }
+
+        @Test("a failed download leaves playback stopped")
+        func downloadFails() async throws {
+            try await withServer(status: 500) { rig, account in
+                let tracks = try rig.serverTracks(["r1"], account: account)
+
+                rig.playlists.playTrack(tracks[0], fromTracks: tracks)
+                await settle()
+
+                let stopped = await eventually {
+                    !StubNetwork.sent.isEmpty && rig.playback.awaitingDownload == nil && !rig.playback.isPlaying
+                }
+                #expect(stopped)
+                #expect(rig.engine.entries.isEmpty)
+            }
+        }
+    }
+}

@@ -83,8 +83,12 @@ enum AppInfo {
         return url
     }
 
-    /// The session every request goes through.
+    /// The session every request goes through, apart from those to the person's own servers.
     static var urlSession: URLSession { sessionOverride ?? standardSession }
+
+    /// For the person's own servers, where a whole song over a slow link can outlast the
+    /// limits of `urlSession`. It keeps the system's timeouts. Callers pass a redirect policy.
+    static var mediaSession: URLSession { sessionOverride ?? standardMediaSession }
 
     /// Set by tests to answer requests without a network. Only serialized tests may change it.
     nonisolated(unsafe) static var sessionOverride: URLSession?
@@ -102,6 +106,14 @@ enum AppInfo {
             config.protocolClasses = [OfflineProtocol.self]
         }
         return URLSession(configuration: config, delegate: RedirectPolicy.httpsOnly, delegateQueue: nil)
+    }()
+
+    private static let standardMediaSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            config.protocolClasses = [OfflineProtocol.self]
+        }
+        return URLSession(configuration: config)
     }()
 
     /// Fails every request as if there were no network.
