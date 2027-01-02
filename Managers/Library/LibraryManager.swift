@@ -225,6 +225,7 @@ class LibraryManager: ObservableObject {
                 }
             }
             ArtistBioManager.shared.fetchMissingArtistImages(using: self)
+            AlbumArtworkFetcher.shared.fetchMissingArtwork(using: self)
         }
 
         // Observe auto-scan interval changes
@@ -613,6 +614,7 @@ class LibraryManager: ObservableObject {
 
             // Fetch artist images after scan
             ArtistBioManager.shared.fetchMissingArtistImages(using: self)
+            AlbumArtworkFetcher.shared.fetchMissingArtwork(using: self)
         }
     }
     

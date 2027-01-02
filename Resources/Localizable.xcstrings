@@ -4281,6 +4281,26 @@
         }
       }
     },
+    "Fetch album artwork from internet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从网络获取专辑封面"
+          }
+        }
+      }
+    },
+    "Download covers for albums that have none in their files or folder" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为文件和文件夹中都没有封面的专辑下载封面"
+          }
+        }
+      }
+    },
     "Fetch artist image from internet" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7860,12 +7880,12 @@
         }
       }
     },
-    "Refresh image periodically" : {
+    "Refresh artist image periodically" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "定期刷新图片"
+            "value" : "定期刷新艺人图片"
           }
         }
       }

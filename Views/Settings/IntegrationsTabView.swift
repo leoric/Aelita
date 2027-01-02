@@ -16,6 +16,9 @@ struct IntegrationsTabView: View {
     @AppStorage("onlineLyricsEnabled")
     private var onlineLyricsEnabled: Bool = false
 
+    @AppStorage(AlbumArtworkFetcher.enabledKey)
+    private var albumArtworkFetchEnabled: Bool = false
+
     @AppStorage("artistInfoFetchEnabled")
     private var artistInfoFetchEnabled: Bool = false
 
@@ -282,6 +285,14 @@ struct IntegrationsTabView: View {
             Toggle("Fetch timed lyrics from internet when not available", isOn: $onlineLyricsEnabled)
                 .help("Search for synced lyrics online when no local lyrics are found, and upgrade untimed lyrics to timed when available")
 
+            Toggle("Fetch album artwork from internet", isOn: $albumArtworkFetchEnabled)
+                .help("Download covers for albums that have none in their files or folder")
+                .onChange(of: albumArtworkFetchEnabled) { _, enabled in
+                    if enabled, let coordinator = AppCoordinator.shared {
+                        AlbumArtworkFetcher.shared.fetchMissingArtwork(using: coordinator.libraryManager)
+                    }
+                }
+
             Toggle("Fetch artist image from internet", isOn: $artistInfoFetchEnabled)
                 .help("Automatically download artist photos from online sources")
                 .onChange(of: artistInfoFetchEnabled) { _, enabled in
@@ -290,7 +301,7 @@ struct IntegrationsTabView: View {
                     }
                 }
 
-            Toggle("Refresh image periodically", isOn: $artistInfoPeriodicRefreshEnabled)
+            Toggle("Refresh artist image periodically", isOn: $artistInfoPeriodicRefreshEnabled)
                 .disabled(!artistInfoFetchEnabled)
                 .padding(.leading, dependentIndent)
                 .onChange(of: artistInfoPeriodicRefreshEnabled) { _, enabled in

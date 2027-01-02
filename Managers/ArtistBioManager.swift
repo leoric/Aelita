@@ -21,7 +21,6 @@ class ArtistBioManager {
 
     private enum MusicBrainz {
         static let searchURL = "https://musicbrainz.org/ws/2/artist/"
-        static let rateLimitDelay: TimeInterval = 1.1 // 1 req/sec with margin
     }
 
     private enum Wikidata {
@@ -43,7 +42,6 @@ class ArtistBioManager {
     // MARK: - Properties
 
     private var fetchTask: Task<Void, Never>?
-    private var lastMusicBrainzRequest: Date?
     private var lastWikimediaRequest: Date?
     private var lastTMDBRequest: Date?
 
@@ -214,7 +212,7 @@ class ArtistBioManager {
     // MARK: - MusicBrainz / Wikidata Search
 
     private func searchMusicBrainzImages(name: String, limit: Int = 6) async throws -> [ImageResult] {
-        await waitForRateLimit(lastRequest: &lastMusicBrainzRequest, delay: MusicBrainz.rateLimitDelay)
+        await MusicBrainzThrottle.shared.wait()
 
         guard var components = URLComponents(string: MusicBrainz.searchURL) else { return [] }
         components.queryItems = [
@@ -257,7 +255,7 @@ class ArtistBioManager {
 
     /// Fetch artist relationships from MusicBrainz to find Wikidata URL, then resolve image
     private func resolveImageViaMusicBrainz(mbid: String, artistName: String?, limit: Int) async throws -> ImageResult? {
-        await waitForRateLimit(lastRequest: &lastMusicBrainzRequest, delay: MusicBrainz.rateLimitDelay)
+        await MusicBrainzThrottle.shared.wait()
 
         let lookupURLString = "\(MusicBrainz.searchURL)\(mbid)?inc=url-rels&fmt=json"
         guard let lookupURL = URL(string: lookupURLString) else { return nil }

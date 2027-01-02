@@ -128,6 +128,7 @@ struct ViewFixture {
         defer { defaults.setPersistentDomain(saved, forName: domain) }
         defaults.set(false, forKey: "onlineLyricsEnabled")
         defaults.set(false, forKey: "artistInfoFetchEnabled")
+        defaults.set(false, forKey: AlbumArtworkFetcher.enabledKey)
         for (key, value) in settings { defaults.set(value, forKey: key) }
 
         let root = view

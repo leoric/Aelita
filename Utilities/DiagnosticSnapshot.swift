@@ -102,6 +102,7 @@ enum DiagnosticSnapshot {
             "integrations": [
                 "listenBrainzTokenInKeychain": defaults.boolOrNull("listenBrainzTokenInKeychain"),
                 "onlineLyricsEnabled": defaults.boolOrNull("onlineLyricsEnabled"),
+                "albumArtworkFetchEnabled": defaults.boolOrNull("albumArtworkFetchEnabled"),
                 "artistInfoFetchEnabled": defaults.boolOrNull("artistInfoFetchEnabled"),
                 "artistInfoPeriodicRefreshEnabled": defaults.boolOrNull("artistInfoPeriodicRefreshEnabled"),
                 "internetRadioEnabled": defaults.boolOrNull("internetRadioEnabled")

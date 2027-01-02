@@ -183,7 +183,7 @@ enum AudioFormat {
 // MARK: - Artwork File Formats
 
 enum AlbumArtFormat {
-    static let supportedExtensions = ["jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp", "avif"]
+    static let supportedExtensions = ["jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp", "avif", "heic", "heif"]
 
     static let knownFilenames = [
         "cover", "Cover",

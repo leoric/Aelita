@@ -63,7 +63,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ### Data sources
 
 - [LRCLIB](https://lrclib.net/) - song lyrics when not available locally
-- [MusicBrainz](https://musicbrainz.org/) - artist identifiers and Wikidata links (CC0)
+- [MusicBrainz](https://musicbrainz.org/) - artist identifiers, Wikidata links and release lookup (CC0)
+- [Cover Art Archive](https://coverartarchive.org/) - album covers
 - [Wikidata / Wikimedia Commons](https://www.wikidata.org/) - artist images from Wikidata entities (CC0)
 - [TMDB](https://www.themoviedb.org/) - fallback source for artist images. This product uses the TMDB API but is not endorsed or certified by TMDB.
 

@@ -213,6 +213,11 @@ extension LibraryManager {
         updateDiscoverArtistArtwork(name: name, artworkData: artworkData)
     }
 
+    func updateAlbumEntityArtwork(albumId: Int64, artworkData: Data) {
+        guard let index = cachedAlbumEntities.firstIndex(where: { $0.albumId == albumId }) else { return }
+        cachedAlbumEntities[index].artworkReference = databaseManager.artworkReference(for: artworkData)
+    }
+
     @MainActor
     func refreshEntitiesAsync(updateCounts: Bool = true) async {
         invalidatePendingEntityLoad()
@@ -304,6 +309,7 @@ extension LibraryManager {
                 // and this is the manual-refresh resume path for the offline breaker.
                 await MainActor.run { [weak self] in
                     if let self { ArtistBioManager.shared.fetchMissingArtistImages(using: self) }
+                    if let self { AlbumArtworkFetcher.shared.fetchMissingArtwork(using: self) }
                 }
                 // Nothing to scan still counts as a finished refresh; only unreachable folders make it a failure.
                 let hadErrors = !refreshPlan.unavailableFolderNames.isEmpty
@@ -419,6 +425,7 @@ extension LibraryManager {
                 // breaker resumes while the app stays open (each refresh re-attempts
                 // unstamped artists). No-op when nothing's missing or the feature's off.
                 if let self { ArtistBioManager.shared.fetchMissingArtistImages(using: self) }
+                if let self { AlbumArtworkFetcher.shared.fetchMissingArtwork(using: self) }
             }
 
             // Add notifications based on results

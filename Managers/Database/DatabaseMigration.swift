@@ -412,7 +412,14 @@ enum DatabaseMigrator {
                 """)
         }
 
-        // Add new migrations here as: migrator.registerMigration("v25_description") { db in ... }
+        migrator.registerMigration("v25_add_album_cover_check") { db in
+            // When an online cover lookup last found nothing, so it isn't repeated on every scan.
+            try db.alter(table: "albums") { t in
+                t.add(column: "cover_art_checked_at", .datetime)
+            }
+        }
+
+        // Add new migrations here as: migrator.registerMigration("v26_description") { db in ... }
 
         return migrator
     }

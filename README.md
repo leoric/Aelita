@@ -205,6 +205,7 @@ list these in Explr's `library.database_search`.
     - Exporting playlists (M3U, and TOML for smart playlist rules) and copying exported track files.
   - **Network access**
     - To check for and install app updates.
+    - Fetch missing album covers from the Cover Art Archive, when the album folder has none (disabled by default)
     - Fetch artist images from online sources (disabled by default)
     - Download track lyrics from the internet (disabled by default)
     - Stream Internet Radio stations (disabled by default)
@@ -293,6 +294,7 @@ erDiagram
         TEXT review
         TEXT review_source
         TEXT cover_art_url
+        DATETIME cover_art_checked_at
         TEXT thumbnail_url
         TEXT discogs_id
         TEXT musicbrainz_id
