@@ -18,8 +18,6 @@ FEED_URL="https://leoric.github.io/Aelita/appcast.xml"
 export AELITA_APPCAST_DIR="${AELITA_APPCAST_DIR:-../aelita-releases}"
 PAGES="$AELITA_APPCAST_DIR"
 PROJECT_FILE="Aelita.xcodeproj/project.xcproj"
-# Commit types that don't raise the build number
-SKIPPED='^(build|chore)(\([^)]*\))?!?: '
 
 die() { echo "❌ $1" >&2; exit 1; }
 step() { echo; echo "▶ $1"; }
@@ -119,33 +117,12 @@ cleanup() {
 trap cleanup EXIT
 
 # ---- Version bump ----
-# Highest build in the feed; Sparkle writes it as an element or an attribute
-published_build() {
-    [ -f "$PAGES/appcast.xml" ] || { echo 0; return; }
-    { echo 0; grep -oE 'sparkle:version(>|=")[0-9]+' "$PAGES/appcast.xml" \
-        | grep -oE '[0-9]+$' || true; } | sort -n | tail -1
-}
-
 next_build() {
-    local published count last_tag range major minor patch
-    range=HEAD
-    last_tag=""
-    # Not this release's own tag, which a second run finds on HEAD
-    if last_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$TAG" 2>/dev/null); then
-        range="$last_tag..HEAD"
-    fi
-    # grep -c exits 1 when the count is zero
-    count=$(git log --format=%s "$range" | grep -cvE "$SKIPPED" || true)
-    published=$(published_build)
-    if [ "$published" -gt 0 ]; then
-        [ -z "$FIRST_BUILD" ] || die "The feed already has builds: drop --first-build"
-        # Sparkle only offers a higher build
-        BUILD=$((published + (count > 0 ? count : 1)))
-    else
-        [ -n "$FIRST_BUILD" ] || die "No build in $PAGES/appcast.xml. Restore the feed, or if nothing \
-was ever published in it, add --first-build=N (higher than any build you have shipped)"
-        BUILD=$FIRST_BUILD
-    fi
+    local build_info count last_tag
+    local -a args=(--exclude-tag="$TAG" --porcelain)
+    [ -z "$FIRST_BUILD" ] || args+=(--first-build="$FIRST_BUILD")
+    build_info=$(./Scripts/next-build.sh "${args[@]}")
+    read -r BUILD count last_tag <<< "$build_info"
     step "Version $VERSION, build $BUILD ($count commits since ${last_tag:-the start})"
 }
 

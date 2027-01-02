@@ -466,38 +466,7 @@ Aelita wouldn't be possible without [Petrichor](https://github.com/kushalpandya/
 - [GRDB.swift](https://github.com/groue/GRDB.swift/)
 - [Sparkle](https://github.com/sparkle-project/Sparkle)
 
-### Development Setup
-
-- Install [Xcode](https://developer.apple.com/xcode/) 27.1, the version CI uses, on a macOS release that supports it.
-- Clone the repository, copy `Configuration/Secrets.xcconfig.template` to `Configuration/Secrets.xcconfig`, and open `Aelita.xcodeproj`
-
-#### Build & Release
-
-You can build your own `.dmg` installer using the [`build-installer.sh`](Scripts/build-installer.sh) script,
-which needs no Apple account: without `AELITA_DEVELOPER_ID` and `AELITA_TEAM_ID` set (or with `--adhoc`) it
-produces an ad-hoc signed, non-notarized DMG. With a paid Developer ID it can sign and notarize instead.
-
-```sh
-cp Configuration/Secrets.xcconfig.template Configuration/Secrets.xcconfig  # once; blank values disable those features
-Scripts/build-installer.sh --adhoc --version 2.1.2
-```
-
-The DMG and its `.sha256` file are written to `build/`; attach both to the GitHub release.
-
-To publish a release, commit your work on `main` and run:
-
-```bash
-Scripts/release.sh 2.1.2
-```
-
-It sets the version in the Xcode project, picks the build number, commits, tags, builds the DMG, asks before publishing, creates the GitHub release and pushes `appcast.xml` to the
-`gh-pages` branch (checked out in `../aelita-releases/`; set `AELITA_APPCAST_DIR` to change this). It needs
-`gh` (`brew install gh`, then `gh auth login`), `create-dmg`, and the private half of `SUPublicEDKey` in your
-login Keychain.
-
-Two tools are optional: [xcpretty](https://github.com/xcpretty/xcpretty) for shorter build output, and
-[create-dmg](https://github.com/create-dmg/create-dmg) (`brew install create-dmg`) for a styled DMG.
-Without create-dmg the script uses `hdiutil`.
+To set up a development environment, build a DMG or publish a release, see [BUILD.md](BUILD.md).
 
 ## 📝 License
 

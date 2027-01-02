@@ -474,12 +474,12 @@ print_usage() {
     echo "Options:"
     echo "  --version <version>  Specify version number (e.g., 1.0.0)"
     echo "  --build <number>    Build number (required with --appcast)"
-    echo "  --verbose           Show full build output"
+    echo "  -v, --verbose       Show full build output"
     echo "  --adhoc             Ad-hoc sign, no notarization (default without a Developer ID)"
     echo "  --bypass-notary     Skip notarization (still signs with Developer ID)"
     echo "  --dev               Build a dev installer ($DEV_BUNDLE_ID, separate library)"
     echo "  --appcast           Also write the Sparkle appcast.xml (needs a release version)"
-    echo "  --help              Show this help message"
+    echo "  -h, --help          Show this help message"
 }
 
 # Print bypass instructions
@@ -532,12 +532,12 @@ while [[ $# -gt 0 ]]; do
         --build) BUILD_NUMBER="$2"; shift 2 ;;
         --dev) DEV_BUILD=true; shift ;;
         --appcast) APPCAST=true; shift ;;
-        --verbose) VERBOSE=true; shift ;;
+        -v|--verbose) VERBOSE=true; shift ;;
         --universal|--intel-only|--arm-only|--separate)
             error "$1 is no longer supported: Aelita ships for Apple Silicon only"; exit 1 ;;
         --adhoc) ADHOC=true; shift ;;
         --bypass-notary) BYPASS_NOTARY=true; shift ;;
-        --help) print_usage; exit 0 ;;
+        -h|--help) print_usage; exit 0 ;;
         *) error "Unknown option: $1"; exit 1 ;;
     esac
 done
@@ -625,9 +625,8 @@ elif [ "$APPCAST" = true ]; then
     error "--appcast needs --build (Scripts/release.sh passes it)"
     exit 1
 else
-    BUILD_NUMBER=$(grep -oE 'sparkle:version(>|=")[0-9]+' "$APPCAST_DIR/appcast.xml" 2>/dev/null \
-        | grep -oE '[0-9]+$' | sort -n | tail -1) || true
-    if [ -z "$BUILD_NUMBER" ]; then
+    BUILD_NUMBER=$(Scripts/next-build.sh --published)
+    if [ "$BUILD_NUMBER" = 0 ]; then
         # A low number can't block a later update
         BUILD_NUMBER=1
         warning "No feed in $APPCAST_DIR - using build number 1"
