@@ -17,7 +17,7 @@ actor MetadataSyncService {
     static let writeKey = "writeStatsToFiles"
     static let policyKey = "statsConflictPolicy"
 
-    private let dbQueue: any DatabaseWriter
+    let dbQueue: any DatabaseWriter
 
     private let defaults: UserDefaults
 
@@ -98,15 +98,25 @@ actor MetadataSyncService {
         var failed = 0
         /// Tracks whose library statistics were brought up to date from their files.
         var changedIds: [Int64] = []
+        /// Cover files or tags written.
+        var artworkWritten = 0
+        /// Folders or tracks whose existing artwork stayed.
+        var artworkKept = 0
+        /// Tracks whose format can't hold a cover written here.
+        var artworkSkipped = 0
+        var artworkFailed = 0
+        /// Folders holding tracks with different covers.
+        var mixedFolders = 0
     }
 
     private var isForceWriting = false
 
-    /// Writes the library's statistics into the files, also while automatic writing is
-    /// turned off. The library's rating replaces the file's. A higher play count or a later
-    /// last played date in a file is kept there and taken over into the library. Favorites
-    /// are not written. Returns `nil` if a run is already under way.
+    /// Writes what `options` selects into the files, also while automatic writing is
+    /// turned off. The library's rating and favorite replace the file's. A higher play count
+    /// or a later last played date in a file is kept there and taken over into the library.
+    /// Returns `nil` if a run is already under way.
     func forceWriteStats(
+        options: MetadataCopyOptions = MetadataCopyOptions(),
         progress: @Sendable (_ current: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> ForceWriteResult? {
         guard !isForceWriting else { return nil }
@@ -114,30 +124,67 @@ actor MetadataSyncService {
         defer { isForceWriting = false }
 
         let start = Date()
-        let ids = try idsWithStats()
-        Logger.info("Writing statistics of \(ids.count) tracks to files...")
         var result = ForceWriteResult()
+        let ids = options.copiesStats ? try idsWithStats() : []
+        // Listed before any write, while the files' dates still match the last scan.
+        var jobs: [ArtworkCopyJob] = []
+        if options.artwork {
+            (jobs, result.mixedFolders) = try artworkJobs(for: options.destination)
+        }
+        let total = ids.count + jobs.count
+        Logger.info("Copying metadata to files: statistics of \(ids.count) tracks, \(jobs.count) covers...")
+
+        var done = 0
         var lastReport = Date.distantPast
-        progress(0, ids.count)
-        for (index, trackId) in ids.enumerated() {
+        func report() {
+            // Every report redraws views, so not one per file.
+            if done == total || Date().timeIntervalSince(lastReport) >= 0.1 {
+                lastReport = Date()
+                progress(done, total)
+            }
+        }
+        progress(0, total)
+        for trackId in ids {
             do {
-                try forceWrite(trackId, into: &result)
+                try forceWrite(trackId, options: options, into: &result)
             } catch {
                 Logger.error("Failed to write statistics of track \(trackId): \(error)")
                 result.failed += 1
             }
-            // Every report redraws views, so not one per track.
-            if index + 1 == ids.count || Date().timeIntervalSince(lastReport) >= 0.1 {
-                lastReport = Date()
-                progress(index + 1, ids.count)
-            }
+            done += 1
+            report()
             // Lets ratings and play counts made meanwhile in between two files.
+            await Task.yield()
+        }
+        for job in jobs {
+            do {
+                switch options.destination {
+                case .albumFolder:
+                    if try await writeFolderCover(job, overwrite: options.overwriteArtwork) {
+                        result.artworkWritten += 1
+                    } else {
+                        result.artworkKept += 1
+                    }
+                case .trackTags:
+                    switch try await writeTagCover(job, overwrite: options.overwriteArtwork) {
+                    case .written: result.artworkWritten += 1
+                    case .kept: result.artworkKept += 1
+                    case .unsupported: result.artworkSkipped += 1
+                    }
+                }
+            } catch {
+                Logger.error("Failed to copy artwork of \(job.source.lastPathComponent): \(error)")
+                result.artworkFailed += 1
+            }
+            done += 1
+            report()
             await Task.yield()
         }
         let duration = String(format: "%.1f", Date().timeIntervalSince(start))
         Logger.info(
-            "Wrote statistics in \(duration) s: \(result.written) files updated, \(result.skipped) skipped, "
-                + "\(result.failed) failed, \(result.changedIds.count) library entries updated from files"
+            "Copied metadata in \(duration) s: \(result.written) files updated, \(result.skipped) skipped, "
+                + "\(result.failed) failed, \(result.changedIds.count) library entries updated from files, "
+                + "\(result.artworkWritten) covers written, \(result.artworkFailed) failed"
         )
         return result
     }
@@ -157,7 +204,11 @@ actor MetadataSyncService {
         }
     }
 
-    private func forceWrite(_ trackId: Int64, into result: inout ForceWriteResult) throws {
+    private func forceWrite(
+        _ trackId: Int64,
+        options: MetadataCopyOptions,
+        into result: inout ForceWriteResult
+    ) throws {
         guard let record = try load(trackId) else { return }
         guard TagWriter.supports(url: record.url) else {
             result.skipped += 1
@@ -182,15 +233,47 @@ actor MetadataSyncService {
         stats.rating = record.library.rating > 0 ? record.library.rating : libraryFirst.rating
         stats.isFavorite = record.library.isFavorite || libraryFirst.isFavorite
 
-        let differences = StatsReconciler.differences(from: file, to: stats)
+        // What wasn't selected stays as it is, in the library and in what is known of the file,
+        // so that the normal sync still sees it. Favorites go with the rating.
+        if !options.rating {
+            stats.rating = record.library.rating
+            stats.isFavorite = record.library.isFavorite
+        }
+        if !options.playStats {
+            stats.playCount = record.library.playCount
+            stats.lastPlayed = record.library.lastPlayed
+        }
+        func kept(_ observed: TrackStats) -> TrackStats {
+            var base = observed
+            if !options.rating {
+                base.rating = record.base.rating
+                base.isFavorite = record.base.isFavorite
+            }
+            if !options.playStats {
+                base.playCount = record.base.playCount
+                base.lastPlayed = record.base.lastPlayed
+            }
+            return base
+        }
+        let stillPending = record.pending && !(options.rating && options.playStats)
+
+        var differences = StatsReconciler.differences(from: file, to: stats)
+        if !options.rating {
+            differences.rating = nil
+            differences.isFavorite = nil
+        }
+        if !options.playStats {
+            differences.playCount = nil
+            differences.lastPlayed = nil
+        }
         let needsWrite = differences.rating != nil || differences.playCount != nil
             || differences.lastPlayed != nil || differences.isFavorite != nil
 
         try store(
             trackId,
             stats: stats,
-            base: Self.observed(file, fallback: record.base),
-            pending: needsWrite
+            base: kept(Self.observed(file, fallback: record.base)),
+            pending: needsWrite || stillPending
         )
         if stats != record.library { result.changedIds.append(trackId) }
         guard needsWrite else { return }
@@ -203,7 +286,7 @@ actor MetadataSyncService {
             lastPlayed: stats.lastPlayed,
             isFavorite: stats.isFavorite
         )
-        try store(trackId, stats: stats, base: Self.observed(written, fallback: expected), pending: false)
+        try store(trackId, stats: stats, base: kept(Self.observed(written, fallback: expected)), pending: stillPending)
         result.written += 1
     }
 

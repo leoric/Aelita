@@ -38,7 +38,7 @@ struct LibraryTabView: View {
     @State private var showResetInfo = false
     @State private var showMergeAlbumsInfo = false
     @State private var showWriteStatsInfo = false
-    @State private var isConfirmingStatsWrite = false
+    @State private var showCopyMetadataSheet = false
     @State private var showGenerateReplayGainInfo = false
     @State private var showReplayGainSheet = false
     @State private var showFoldersSheet = false
@@ -88,6 +88,9 @@ struct LibraryTabView: View {
         .overlay(refreshOverlay)
         .sheet(isPresented: $showConsolidateSheet) {
             ConsolidateLibrarySheet(libraryManager: libraryManager)
+        }
+        .sheet(isPresented: $showCopyMetadataSheet) {
+            CopyMetadataSheet(libraryManager: libraryManager)
         }
         .sheet(isPresented: $showReplayGainSheet) {
             GenerateReplayGainSheet(libraryManager: libraryManager)
@@ -345,30 +348,24 @@ struct LibraryTabView: View {
 
     private var writeStatsRow: some View {
         HStack {
-            Text(String(localized: "Copy statistics from library to files"))
+            Text(String(localized: "Copy metadata from library to files"))
             infoButton(
                 isPresented: $showWriteStatsInfo,
                 text: String(localized: """
-                                    Saves rating, favorite, play count and last played from the library into MP3, FLAC, M4A and Opus files. \
-                                    A higher play count or a later last played date in a file is kept, and so is a rating \
-                                    or favorite that the library never had.
+                                    Saves what you choose from the library into your files: rating and favorite, \
+                                    play count and last played, and album artwork. Statistics go into MP3, FLAC, \
+                                    M4A and Opus files.
                                     """)
             )
 
             Spacer()
 
-            Button(action: { isConfirmingStatsWrite = true }, label: {
+            Button(action: { showCopyMetadataSheet = true }, label: {
                 Label("Write…", systemImage: "square.and.arrow.down")
             })
             .disabled(isLibraryUpdateInProgress || libraryManager.isWritingStatistics)
         }
         .modifier(OutcomeBlink(outcome: libraryManager.lastStatisticsWriteOutcome))
-        .confirmationDialog("Copy statistics from library to files?", isPresented: $isConfirmingStatsWrite) {
-            Button("Copy") { libraryManager.forceWriteStatistics() }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Ratings and favorites stored in your files will be replaced by those in the library.")
-        }
     }
 
     private var generateReplayGainRow: some View {

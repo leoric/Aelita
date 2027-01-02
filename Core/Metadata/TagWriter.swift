@@ -16,6 +16,8 @@ protocol NativeTagWriter {
     static func readReplayGain(from url: URL) throws -> ReplayGainFields
     static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool) throws
     static func restore(_ snapshot: TagSnapshot, to url: URL) throws
+    static func hasArtwork(at url: URL) throws -> Bool
+    static func applyArtwork(_ cover: CoverImage, to url: URL) throws
 }
 
 extension ID3v2TagWriter: NativeTagWriter {}
@@ -72,6 +74,15 @@ enum TagWriter {
     /// Adds the values the file doesn't have, or all of them when `overwrite` is set.
     static func applyReplayGain(_ tags: ReplayGainTags, to url: URL, overwrite: Bool = false) throws {
         try requiredWriter(for: url).applyReplayGain(tags, to: url, overwrite: overwrite)
+    }
+
+    static func hasArtwork(at url: URL) throws -> Bool {
+        try requiredWriter(for: url).hasArtwork(at: url)
+    }
+
+    /// Replaces the front cover, keeping other pictures where the format tells them apart.
+    static func applyArtwork(_ cover: CoverImage, to url: URL) throws {
+        try requiredWriter(for: url).applyArtwork(cover, to: url)
     }
 
     static func restore(_ snapshot: TagSnapshot, to url: URL) throws {

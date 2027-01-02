@@ -133,6 +133,29 @@ enum ID3v2TagWriter {
         return TrackTrim(tags: tags)
     }
 
+    static func hasArtwork(at url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try readExistingTag(from: handle).frames.contains { $0.id == "APIC" }
+    }
+
+    static func applyArtwork(_ cover: CoverImage, to url: URL) throws {
+        if try hasOnlyID3v1(url) {
+            throw TagWriteError.io("Adding an ID3v2 tag would hide the file's ID3v1 tag")
+        }
+
+        try modify(url, touching: []) { frames, _ in
+            frames.removeAll { frame in
+                // Text encoding, MIME type, NUL, picture type.
+                guard frame.id == "APIC", let end = frame.data.dropFirst().firstIndex(of: 0),
+                      end + 1 < frame.data.count else { return false }
+                return CoverImage.isReplaced(pictureType: Int(frame.data[end + 1]))
+            }
+            let data = [0x00] + Array("image/jpeg".utf8) + [0x00, 0x03, 0x00] + [UInt8](cover.data)
+            frames.append(ID3v2Frame(id: "APIC", flags: 0, data: data))
+        }
+    }
+
     static func readReplayGain(from url: URL) throws -> ReplayGainFields {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }

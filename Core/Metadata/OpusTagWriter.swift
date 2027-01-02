@@ -65,6 +65,19 @@ enum OpusTagWriter {
         return VorbisComments.stats(from: try readHeader(from: handle).comments)
     }
 
+    static func hasArtwork(at url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try readHeader(from: handle).comments.contains(where: CoverImage.isPicture)
+    }
+
+    static func applyArtwork(_ cover: CoverImage, to url: URL) throws {
+        try modify(url, touching: []) { comments in
+            CoverImage.removeFrontCovers(from: &comments)
+            comments.append(cover.vorbisComment)
+        }
+    }
+
     static func readReplayGain(from url: URL) throws -> ReplayGainFields {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }

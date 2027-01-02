@@ -23,6 +23,7 @@ enum FLACTagWriter {
 
     private static let paddingType: UInt8 = 1
     private static let commentType: UInt8 = 4
+    private static let pictureType: UInt8 = 6
 
     static func supports(url: URL) -> Bool {
         url.pathExtension.lowercased() == "flac"
@@ -70,6 +71,47 @@ enum FLACTagWriter {
 
     static func readTrim(from url: URL) throws -> TrackTrim {
         VorbisComments.trim(from: try readComments(from: url))
+    }
+
+    static func hasArtwork(at url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        if try readMetadata(from: handle).blocks.contains(where: { $0.type == pictureType }) { return true }
+        return try readComments(from: url).contains(where: CoverImage.isPicture)
+    }
+
+    /// A PICTURE block is not part of the Vorbis comment, so this doesn't go through `modify`.
+    static func applyArtwork(_ cover: CoverImage, to url: URL) throws {
+        guard supports(url: url) else {
+            throw TagWriteError.unsupportedFormat(url.pathExtension)
+        }
+
+        do {
+            let handle = try FileHandle(forUpdating: url)
+            defer { try? handle.close() }
+
+            var existing = try readMetadata(from: handle)
+            existing.blocks.removeAll { $0.type == pictureType && CoverImage.isReplaced(pictureBlock: $0.data) }
+            if let index = existing.blocks.firstIndex(where: { $0.type == commentType }) {
+                let parsed = try VorbisComments.parse(existing.blocks[index].data)
+                var comments = parsed.comments
+                if comments.contains(where: CoverImage.isPicture) {
+                    CoverImage.removeFrontCovers(from: &comments)
+                    existing.blocks[index].data = VorbisComments.serialize(comments, vendor: parsed.vendor)
+                }
+            }
+
+            let block = Block(type: pictureType, data: cover.pictureBlock)
+            guard block.data.count <= maxBlockLength else {
+                throw TagWriteError.io(String(localized: "The tags are too large for this file"))
+            }
+            existing.blocks.append(block)
+            try write(existing, to: url, handle: handle)
+        } catch let error as TagWriteError {
+            throw error
+        } catch {
+            throw TagWriteError.io(error.localizedDescription)
+        }
     }
 
     private static func readComments(from url: URL) throws -> [ID3v2Frame] {

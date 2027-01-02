@@ -61,6 +61,17 @@ enum M4ATagWriter {
         }
     }
 
+    static func hasArtwork(at url: URL) throws -> Bool {
+        try readItems(from: url).contains { $0.id == "covr" }
+    }
+
+    static func applyArtwork(_ cover: CoverImage, to url: URL) throws {
+        try modify(url, touching: []) { items in
+            // Data type 13: JPEG.
+            replace("covr", with: dataItem("covr", type: 13, value: [UInt8](cover.data)), in: &items)
+        }
+    }
+
     static func readReplayGain(from url: URL) throws -> ReplayGainFields {
         replayGainFields(in: try readItems(from: url))
     }

@@ -117,13 +117,13 @@ extension LibraryManager {
 
     // MARK: - Statistics
 
-    /// Writes the library's statistics into all files and reports how it went.
+    /// Writes the selected metadata into the files and reports how it went.
     @MainActor
-    func forceWriteStatistics() {
+    func forceWriteStatistics(options: MetadataCopyOptions = MetadataCopyOptions()) {
         guard !isWritingStatistics else { return }
         isWritingStatistics = true
         statisticsWriteStatus = ""
-        NotificationManager.shared.startActivity(String(localized: "Writing statistics to files…"))
+        NotificationManager.shared.startActivity(String(localized: "Copying metadata to files…"))
 
         Task {
             var outcome: LibraryRefreshOutcome?
@@ -134,21 +134,26 @@ extension LibraryManager {
                 NotificationManager.shared.stopActivity()
             }
             do {
-                let result = try await databaseManager.fileSync.forceWriteStats { current, total in
+                let result = try await databaseManager.fileSync.forceWriteStats(options: options) { current, total in
                     Task { @MainActor in
-                        self.statisticsWriteStatus = String(localized: "\(current) of \(total) tracks")
+                        self.statisticsWriteStatus = String(localized: "\(current) of \(total)")
                         NotificationManager.shared.updateActivityProgress(current: current, total: total)
                     }
                 }
                 guard let result else { return }
-                outcome = LibraryRefreshOutcome(hadErrors: result.failed > 0)
+                outcome = LibraryRefreshOutcome(hadErrors: result.failed > 0 || result.artworkFailed > 0)
                 if !result.changedIds.isEmpty {
                     await showStoredStatistics(trackIds: result.changedIds)
                 }
-                NotificationManager.shared.addMessage(
-                    .info,
-                    String(localized: "Updated statistics in \(result.written) files")
-                )
+                if options.copiesStats {
+                    NotificationManager.shared.addMessage(
+                        .info,
+                        String(localized: "Updated statistics in \(result.written) files")
+                    )
+                }
+                if options.artwork {
+                    reportArtworkCopy(result, to: options.destination)
+                }
                 if result.skipped > 0 {
                     NotificationManager.shared.addMessage(
                         .info,
@@ -162,13 +167,47 @@ extension LibraryManager {
                     )
                 }
             } catch {
-                Logger.error("Writing statistics to files failed: \(error)")
+                Logger.error("Copying metadata to files failed: \(error)")
                 outcome = LibraryRefreshOutcome(hadErrors: true)
                 NotificationManager.shared.addMessage(
                     .error,
-                    String(localized: "Could not write statistics: \(error.localizedDescription)")
+                    String(localized: "Could not copy metadata: \(error.localizedDescription)")
                 )
             }
+        }
+    }
+
+    @MainActor
+    private func reportArtworkCopy(
+        _ result: MetadataSyncService.ForceWriteResult,
+        to destination: MetadataCopyOptions.ArtworkDestination
+    ) {
+        let written = destination == .albumFolder
+            ? String(localized: "Saved cover.jpg in \(result.artworkWritten) folders")
+            : String(localized: "Added artwork to \(result.artworkWritten) files")
+        NotificationManager.shared.addMessage(.info, written)
+
+        if result.artworkKept > 0 {
+            NotificationManager.shared.addMessage(
+                .info, String(localized: "Left existing artwork in place: \(result.artworkKept)")
+            )
+        }
+        if result.mixedFolders > 0 {
+            NotificationManager.shared.addMessage(
+                .info,
+                String(localized: "Skipped \(result.mixedFolders) folders whose tracks have different covers")
+            )
+        }
+        if result.artworkSkipped > 0 {
+            NotificationManager.shared.addMessage(
+                .info,
+                String(localized: "Skipped artwork of \(result.artworkSkipped) tracks: their format can't be edited")
+            )
+        }
+        if result.artworkFailed > 0 {
+            NotificationManager.shared.addMessage(
+                .error, String(localized: "Could not copy artwork: \(result.artworkFailed) failures")
+            )
         }
     }
 

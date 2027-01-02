@@ -119,6 +119,27 @@ enum ImageUtils {
         return data as Data
     }
 
+    /// A cover as an opaque sRGB JPEG no larger than `maxDimension`, never upscaled.
+    static func coverImage(_ image: CGImage, maxDimension: CGFloat) -> CoverImage? {
+        let scale = min(1, maxDimension / CGFloat(max(image.width, image.height)))
+        let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
+        let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        // JPEG has no transparency, which would otherwise turn black.
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(bounds)
+        context.interpolationQuality = .high
+        context.draw(image, in: bounds)
+        guard let flattened = context.makeImage(),
+              let data = encodeJPEG(flattened, quality: CoverImage.quality) else { return nil }
+        return CoverImage(data: data, width: width, height: height)
+    }
+
     /// Resize an image from Data to specified size and return as JPEG Data
     /// - Parameters:
     ///   - imageData: Original image data
