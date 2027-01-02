@@ -200,6 +200,7 @@ struct TrackLyricsContent: View {
                         ) {
                             seek(to: index)
                         }
+                        .equatable()
                         .id(index)
                     }
                 }
@@ -476,7 +477,7 @@ struct TrackLyricsContent: View {
 
 // MARK: - Lyric Line Row
 
-private struct LyricLineRow: View {
+private struct LyricLineRow: View, Equatable {
     let line: LyricLine
     let isActive: Bool
     let isSeekable: Bool
@@ -490,6 +491,21 @@ private struct LyricLineRow: View {
     let onSeek: () -> Void
 
     @State private var isHovered = false
+
+    /// Lets the 20 Hz word playhead redraw only the current line. `onSeek` is left out:
+    /// it only depends on the row's position, which is also the row's identity.
+    nonisolated static func == (lhs: LyricLineRow, rhs: LyricLineRow) -> Bool {
+        lhs.line == rhs.line
+            && lhs.isActive == rhs.isActive
+            && lhs.isSeekable == rhs.isSeekable
+            && lhs.fontSize == rhs.fontSize
+            && lhs.translationFontSize == rhs.translationFontSize
+            && lhs.lineSpacing == rhs.lineSpacing
+            && lhs.playhead == rhs.playhead
+            && lhs.showTranslation == rhs.showTranslation
+            && lhs.activeColor == rhs.activeColor
+            && lhs.inactiveColor == rhs.inactiveColor
+    }
 
     private var displayText: String {
         line.text.isEmpty ? " " : line.text

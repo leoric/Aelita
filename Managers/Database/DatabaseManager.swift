@@ -20,6 +20,7 @@ class DatabaseManager: ObservableObject {
     /// `read` sees the last committed state and does not wait for a write in progress.
     let dbQueue: any DatabaseWriter
     let fileSync: MetadataSyncService
+    let releaseTypeCache = ReleaseTypeCache()
     private let dbPath: String
     private var lastStatusUpdateTime: Date = .distantPast
     private let statusUpdateInterval: TimeInterval = 0.5
@@ -88,6 +89,7 @@ class DatabaseManager: ObservableObject {
 
         // Use migration system for both new and existing databases
         try DatabaseMigrator.migrate(dbQueue)
+        dbQueue.add(transactionObserver: releaseTypeCache)
         prunePlayHistory()
     }
 
@@ -98,6 +100,7 @@ class DatabaseManager: ObservableObject {
         self.fileSync = MetadataSyncService(dbQueue: dbQueue)
         self.dbPath = dbQueue.path
         try DatabaseMigrator.migrate(dbQueue)
+        dbQueue.add(transactionObserver: releaseTypeCache)
     }
 
     // MARK: - Database Maintenance
@@ -136,6 +139,8 @@ class DatabaseManager: ObservableObject {
 
         // Erase the database
         try dbQueue.erase()
+        // Erasing replaces the content without notifying transaction observers.
+        releaseTypeCache.invalidate()
         ArtworkReference.invalidateIdentities()
 
         // Re-run migrations on the fresh database

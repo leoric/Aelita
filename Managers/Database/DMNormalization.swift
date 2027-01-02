@@ -568,42 +568,54 @@ extension DatabaseManager {
         try updateAlbumStats(in: db)
     }
 
-    /// Recompute totalTracks and totalAlbums for every artist in a single SQL statement.
+    /// Recompute totalTracks and totalAlbums, writing only the artists whose counts changed.
     func updateArtistStats(in db: Database) throws {
-        // GRDB's query interface can't express correlated subqueries bound
-        // to the UPDATE's outer row so we're using raw SQL here.
+        // GRDB's query interface can't express UPDATE ... FROM, so we're using raw SQL here.
         try db.execute(sql: """
             UPDATE artists
-            SET total_tracks = (
-                    SELECT COUNT(DISTINCT ta.track_id)
-                    FROM track_artists ta
-                    JOIN tracks t ON t.id = ta.track_id
-                    WHERE ta.artist_id = artists.id
-                      AND ta.role = 'artist'
-                      AND t.is_duplicate = 0
-                ),
-                total_albums = (
-                    SELECT COUNT(DISTINCT album_id)
-                    FROM album_artists
-                    WHERE artist_id = artists.id
-                ),
+            SET total_tracks = counts.tracks,
+                total_albums = counts.albums,
                 updated_at = ?
+            FROM (
+                SELECT a.id AS artist_id,
+                    (
+                        SELECT COUNT(DISTINCT ta.track_id)
+                        FROM track_artists ta
+                        JOIN tracks t ON t.id = ta.track_id
+                        WHERE ta.artist_id = a.id
+                          AND ta.role = 'artist'
+                          AND t.is_duplicate = 0
+                    ) AS tracks,
+                    (
+                        SELECT COUNT(DISTINCT album_id)
+                        FROM album_artists
+                        WHERE artist_id = a.id
+                    ) AS albums
+                FROM artists a
+            ) AS counts
+            WHERE artists.id = counts.artist_id
+              AND (artists.total_tracks IS NOT counts.tracks OR artists.total_albums IS NOT counts.albums)
             """, arguments: [Date()])
     }
 
-    /// Recompute totalTracks for every album in a single SQL statement.
+    /// Recompute totalTracks, writing only the albums whose count changed.
     func updateAlbumStats(in db: Database) throws {
-        // GRDB's query interface can't express correlated subqueries bound
-        // to the UPDATE's outer row so we're using raw SQL here.
         try db.execute(sql: """
             UPDATE albums
-            SET total_tracks = (
-                    SELECT COUNT(*)
-                    FROM tracks
-                    WHERE tracks.album_id = albums.id
-                      AND tracks.is_duplicate = 0
-                ),
+            SET total_tracks = counts.tracks,
                 updated_at = ?
+            FROM (
+                SELECT a.id AS album_id,
+                    (
+                        SELECT COUNT(*)
+                        FROM tracks
+                        WHERE tracks.album_id = a.id
+                          AND tracks.is_duplicate = 0
+                    ) AS tracks
+                FROM albums a
+            ) AS counts
+            WHERE albums.id = counts.album_id
+              AND albums.total_tracks IS NOT counts.tracks
             """, arguments: [Date()])
     }
 
@@ -727,14 +739,21 @@ extension DatabaseManager {
     /// Group tracks that share a parent directory and album title under a single album.
     func normalizeCompilationAlbums() async throws {
         try await dbQueue.write { db in
+            // Only the columns grouping needs: this reads nearly every track in the library.
+            let columns = [
+                Track.Columns.trackId, Track.Columns.albumId, Track.Columns.album,
+                Track.Columns.artist, Track.Columns.path
+            ] + TrackSource.columns.map { Column($0) }
             let tracks = try Track
                 .filter(Track.Columns.isDuplicate == false)
                 .filter(Track.Columns.albumId != nil)
-                .fetchAll(db)
+                .select(columns)
+                .asRequest(of: CompilationCandidate.self)
+                .fetchCursor(db)
 
             // Bucket by (parent directory, normalized album title).
-            var buckets: [String: [Track]] = [:]
-            for track in tracks {
+            var buckets: [String: [CompilationCandidate]] = [:]
+            while let track = try tracks.next() {
                 let title = Album.normalizeTitle(track.album)
                 guard !title.isEmpty else { continue }
                 let dir = track.containingDirectory.path
@@ -744,11 +763,11 @@ extension DatabaseManager {
             var groupedAlbums = 0
 
             for bucket in buckets.values {
-                let albumIds = Set(bucket.compactMap { $0.albumId })
+                let albumIds = Set(bucket.map(\.albumId))
                 guard albumIds.count > 1 else { continue }  // already a single album
                 // Sharing a folder and title is not enough to identify a compilation. Playlist
                 // folders commonly contain unrelated albums with names such as "Greatest Hits".
-                let trackIds = bucket.compactMap(\.trackId)
+                let trackIds = bucket.map(\.trackId)
                 let compilationAlbumIds = try FullTrack
                     .filter(trackIds.contains(FullTrack.Columns.trackId))
                     .filter(FullTrack.Columns.compilation == true)
@@ -758,14 +777,14 @@ extension DatabaseManager {
 
                 // Canonical album: the one with the most tracks (ties -> lowest id).
                 let counts = bucket.reduce(into: [Int64: Int]()) { tally, track in
-                    if let id = track.albumId { tally[id, default: 0] += 1 }
+                    tally[track.albumId, default: 0] += 1
                 }
                 guard let canonicalId = counts.max(by: {
                     $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key
                 })?.key else { continue }
 
                 // Move the bucket's remaining tracks onto the canonical album.
-                let strays = bucket.filter { $0.albumId != canonicalId }.compactMap { $0.trackId }
+                let strays = bucket.filter { $0.albumId != canonicalId }.map(\.trackId)
                 try Track.filter(strays.contains(Track.Columns.trackId))
                     .updateAll(db, Track.Columns.albumId.set(to: canonicalId))
 
@@ -780,7 +799,7 @@ extension DatabaseManager {
     }
 
     /// Rebuild album_artists for a grouped album, using "Various Artists" as primary when tracks span multiple artists.
-    private func assignAlbumArtists(albumId: Int64, tracks: [Track], in db: Database) throws {
+    private func assignAlbumArtists(albumId: Int64, tracks: [CompilationCandidate], in db: Database) throws {
         var names: [String] = []
         var seen = Set<String>()
         for track in tracks where !track.artist.isEmpty && track.artist != "Unknown Artist" {
@@ -796,5 +815,28 @@ extension DatabaseManager {
             let role = index == 0 ? AlbumArtist.Role.primary : AlbumArtist.Role.featured
             try AlbumArtist(albumId: albumId, artistId: artistId, role: role, position: index).insert(db)
         }
+    }
+}
+
+/// The few columns of a track that compilation grouping reads.
+private struct CompilationCandidate: SourcedTrack, FetchableRecord {
+    let trackId: Int64
+    let albumId: Int64
+    let album: String
+    let artist: String
+    let url: URL
+    let source: TrackSource
+
+    init(row: Row) throws {
+        trackId = row[Track.Columns.trackId]
+        albumId = row[Track.Columns.albumId]
+        album = row[Track.Columns.album]
+        artist = row[Track.Columns.artist]
+        let path: String = row[Track.Columns.path]
+        url = URL(fileURLWithPath: path, isDirectory: false)
+        source = TrackSource(
+            type: row["source_type"], ref: row["source_ref"],
+            startMs: row["segment_start_ms"], endMs: row["segment_end_ms"]
+        )
     }
 }

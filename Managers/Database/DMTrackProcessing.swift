@@ -541,23 +541,34 @@ extension DatabaseManager {
                 var wanted: [Int64: DuplicateState] = [:]
                 var usedGroupIds: Set<String> = []
 
+                // Score every candidate up front, fetching their full rows in batches and
+                // keeping only the scores
+                let candidateIds = duplicateGroups.values
+                    .filter { $0.count > 1 }
+                    .flatMap { $0.compactMap(\.trackId) }
+                var scores: [Int64: Int] = [:]
+                for chunk in candidateIds.chunked(into: 500) {
+                    let fullTracks = try FullTrack
+                        .filter(chunk.contains(FullTrack.Columns.trackId))
+                        .fetchAll(db)
+                    for track in fullTracks {
+                        if let trackId = track.trackId { scores[trackId] = track.qualityScore }
+                    }
+                }
+
                 // Process each group that has duplicates
                 for (_, tracks) in duplicateGroups where tracks.count > 1 {
-                    // Fetch full tracks for quality scoring
-                    let fullTracks = try tracks.compactMap { track -> FullTrack? in
-                        guard let trackId = track.trackId else { return nil }
-                        return try FullTrack
-                            .filter(FullTrack.Columns.trackId == trackId)
-                            .fetchOne(db)
-                    }
-
                     // Highest quality first; the lower id wins a tie, so reruns agree
-                    let sortedTracks = fullTracks.sorted {
-                        ($0.qualityScore, $1.trackId ?? 0) > ($1.qualityScore, $0.trackId ?? 0)
-                    }
+                    let sortedIds = tracks
+                        .compactMap { track -> (id: Int64, score: Int)? in
+                            guard let id = track.trackId, let score = scores[id] else { return nil }
+                            return (id, score)
+                        }
+                        .sorted { ($0.score, $1.id) > ($1.score, $0.id) }
+                        .map(\.id)
 
                     // The first track is the primary (highest quality)
-                    guard let primaryId = sortedTracks.first?.trackId else { continue }
+                    guard let primaryId = sortedIds.first else { continue }
 
                     // Keep the group's ID if it has one that no other group took
                     var groupId = stored[primaryId]?.groupId ?? UUID().uuidString
@@ -566,7 +577,7 @@ extension DatabaseManager {
                         usedGroupIds.insert(groupId)
                     }
 
-                    for trackId in sortedTracks.compactMap(\.trackId) {
+                    for trackId in sortedIds {
                         let isDuplicate = trackId != primaryId
                         wanted[trackId] = DuplicateState(
                             isDuplicate: isDuplicate,

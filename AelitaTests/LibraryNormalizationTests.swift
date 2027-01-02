@@ -609,6 +609,33 @@ extension SharedState {
             #expect(try library.scalar("SELECT total_tracks FROM albums WHERE id = ?", [album]) == 1)
         }
 
+        @Test("unchanged counts are not written again")
+        func unchangedStatsAreLeftAlone() throws {
+            let library = try TestLibrary()
+            try library.addAlbum("LP", totalTracks: nil)
+            try library.dbWrite { db in try library.manager.updateEntityStats(in: db) }
+
+            let changes = try library.dbWrite { db -> Int in
+                let before = db.totalChangesCount
+                try library.manager.updateEntityStats(in: db)
+                return db.totalChangesCount - before
+            }
+
+            #expect(changes == 0)
+        }
+
+        @Test("cached release types follow album changes")
+        func releaseTypeCacheIsInvalidated() throws {
+            let library = try TestLibrary()
+            let album = try library.addAlbum("LP", totalTracks: nil)
+            #expect(library.manager.getReleaseTypes()[album] == .album)
+
+            try library.dbWrite { db in
+                try db.execute(sql: "UPDATE albums SET album_type = ? WHERE id = ?", arguments: [ReleaseType.ep.rawValue, album])
+            }
+
+            #expect(library.manager.getReleaseTypes()[album] == .ep)
+        }
     }
 
     // MARK: - Compilations

@@ -7,6 +7,7 @@
 
 import Foundation
 import GRDB
+import os
 
 extension DatabaseManager {
     // MARK: - Helper Methods
@@ -117,9 +118,12 @@ extension DatabaseManager {
         })
     }
 
+    /// Cached, because working them out reads the metadata of the tracks on every album.
     func getReleaseTypes() -> [Int64: ReleaseType] {
         do {
-            return try dbQueue.read { db in try releaseTypes(in: db).mapValues { $0.type } }
+            return try releaseTypeCache.types {
+                try dbQueue.read { db in try releaseTypes(in: db).mapValues { $0.type } }
+            }
         } catch {
             Logger.error("Failed to get release types: \(error)")
             return [:]
@@ -509,5 +513,63 @@ extension DatabaseManager {
             Logger.error("Failed to get year filter items: \(error)")
             return []
         }
+    }
+}
+
+// MARK: - Release Type Cache
+
+/// Keeps the last release types until a commit changes something they were worked out from.
+final class ReleaseTypeCache: TransactionObserver, @unchecked Sendable {
+    private struct State {
+        var types: [Int64: ReleaseType]?
+        var generation = 0
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    /// Only touched by the observer callbacks, which all run on the writer's queue.
+    private var hasPendingChange = false
+
+    func types(load: () throws -> [Int64: ReleaseType]) rethrows -> [Int64: ReleaseType] {
+        let (cached, generation) = state.withLock { ($0.types, $0.generation) }
+        if let cached { return cached }
+
+        let loaded = try load()
+        // A commit that arrived during the load may have made the result stale.
+        state.withLock { state in
+            if state.generation == generation { state.types = loaded }
+        }
+        return loaded
+    }
+
+    func invalidate() {
+        state.withLock { state in
+            state.types = nil
+            state.generation += 1
+        }
+    }
+
+    // MARK: TransactionObserver
+
+    func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool {
+        switch eventKind {
+        case .insert(let table), .delete(let table):
+            return table == "albums" || table == "tracks"
+        case .update(let table, let columns):
+            if table == "albums" { return !columns.isDisjoint(with: ["title", "album_type"]) }
+            return table == "tracks" && !columns.isDisjoint(with: ["album_id", "extended_metadata"])
+        }
+    }
+
+    func databaseDidChange(with event: DatabaseEvent) {
+        hasPendingChange = true
+    }
+
+    func databaseDidCommit(_ db: Database) {
+        if hasPendingChange { invalidate() }
+        hasPendingChange = false
+    }
+
+    func databaseDidRollback(_ db: Database) {
+        hasPendingChange = false
     }
 }
