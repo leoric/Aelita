@@ -12,10 +12,14 @@ import Foundation
 extension PlaylistManager {
     // MARK: - What can be exported
 
-    /// Splits off the tracks with no whole file to copy: CUE tracks, which are parts of a
-    /// file, and server songs that haven't been downloaded.
+    /// Whether there is a whole file to copy: not for a CUE track, which is part of a file,
+    /// or a server song that hasn't been downloaded.
+    static func canExport(_ track: Track) -> Bool {
+        track.segment == nil && RemoteTrackCache.isReady(track.url)
+    }
+
     static func exportable(_ tracks: [Track]) -> (tracks: [Track], omittedCount: Int) {
-        let exportable = tracks.filter { $0.segment == nil && RemoteTrackCache.isReady($0.url) }
+        let exportable = tracks.filter(canExport)
         return (exportable, tracks.count - exportable.count)
     }
 

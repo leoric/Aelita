@@ -200,11 +200,14 @@ enum TrackContextMenu {
         }
     }
     
-    private static func createExportItem(
+    static func createExportItem(
         for tracks: [Track],
         playlistManager: PlaylistManager
     ) -> ContextMenuItem {
         let title = tracks.count == 1 ? String(localized: "Export Track…") : String(localized: "Export Tracks…")
+        guard tracks.contains(where: PlaylistManager.canExport) else {
+            return .unavailable(title: title, icon: "square.and.arrow.up")
+        }
         return .button(title: title, icon: "square.and.arrow.up") {
             playlistManager.showExportTracksPanel(for: tracks)
         }
@@ -480,6 +483,20 @@ struct ContextMenuItemView: View {
                 }
             }
             
+        case .unavailable:
+            Button(action: {}, label: {
+                HStack {
+                    if let icon = item.icon {
+                        Image(systemName: icon)
+                            .frame(width: 16)
+                    }
+                    Text(item.title)
+                    Spacer()
+                }
+            })
+            .buttonStyle(.plain)
+            .disabled(true)
+
         case .divider:
             Divider()
         }

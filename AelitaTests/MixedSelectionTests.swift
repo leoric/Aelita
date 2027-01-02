@@ -132,6 +132,64 @@ extension SharedState {
             #expect(!form.mixedFields.contains(.title))
         }
 
+        @Test("the delete prompt says what Move to Bin will keep, and disables it when that is all")
+        @MainActor
+        func deletePrompt() {
+            let cue = cueTrack(in: URL(fileURLWithPath: "/m"))
+            let file = Track(url: URL(fileURLWithPath: "/m/a.mp3"))
+            let kept = String(
+                localized: "“Move to Bin” keeps \(1) tracks: CUE and server tracks have no file of their own."
+            )
+            let unavailable = String(
+                localized: "“Move to Bin” isn't available: CUE and server tracks have no file of their own."
+            )
+
+            let mixed = TrackDeletion.makeAlert(for: [file, cue], libraryFolders: [])
+            #expect(mixed.informativeText.contains(kept))
+            #expect(mixed.buttons[1].isEnabled)
+
+            let virtual = TrackDeletion.makeAlert(for: [cue], libraryFolders: [])
+            #expect(virtual.informativeText.contains(unavailable))
+            #expect(!virtual.buttons[1].isEnabled)
+
+            let plain = TrackDeletion.makeAlert(for: [file], libraryFolders: [])
+            #expect(!plain.informativeText.contains(unavailable))
+            #expect(plain.buttons[1].isEnabled)
+        }
+
+        @Test("Export is greyed out only when no selected track can be exported")
+        @MainActor
+        func exportMenuItem() {
+            let cue = cueTrack(in: URL(fileURLWithPath: "/m"))
+            let file = Track(url: URL(fileURLWithPath: "/m/a.mp3"))
+
+            let virtual = TrackContextMenu.createExportItem(for: [cue], playlistManager: PlaylistManager())
+            let mixed = TrackContextMenu.createExportItem(for: [cue, file], playlistManager: PlaylistManager())
+
+            if case .unavailable = virtual {} else { Issue.record("should be greyed out") }
+            if case .button = mixed {} else { Issue.record("should be available") }
+        }
+
+        @Test("a playlist's Export Tracks is greyed out once its tracks are known to be unexportable")
+        @MainActor
+        func playlistExportMenuItem() throws {
+            let manager = try TestLibrary().libraryManager()
+            let cue = cueTrack(in: URL(fileURLWithPath: "/m"))
+            let file = Track(url: URL(fileURLWithPath: "/m/a.mp3"))
+            func exportItem(_ tracks: [Track]) throws -> ContextMenuItem {
+                let items = PlaylistMenuBuilder.items(
+                    for: Playlist(name: "P", tracks: tracks),
+                    libraryManager: manager, playlistManager: PlaylistManager(), onDelete: {}
+                )
+                return try #require(items.first { $0.title == String(localized: "Export Tracks…") })
+            }
+
+            if case .unavailable = try exportItem([cue]) {} else { Issue.record("should be greyed out") }
+            if case .button = try exportItem([cue, file]) {} else { Issue.record("should be available") }
+            // Not loaded yet, so there is no telling.
+            if case .button = try exportItem([]) {} else { Issue.record("should be available") }
+        }
+
         @Test("moving to the Bin removes what it can and reports the CUE tracks it kept")
         @MainActor
         func delete() async throws {

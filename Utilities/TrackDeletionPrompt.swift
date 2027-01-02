@@ -66,9 +66,20 @@ enum TrackDeletion {
         }
 
         details.append(String(localized: """
-            “Keep in Finder” removes the tracks from the library only; the files stay where they are. \
-            “Move to Bin” also moves the files to the Bin.
+            “Keep in Finder” removes the tracks from the library only; the files stay where they are \
+            and WILL be re-added on the next refresh.
             """))
+        // CUE and server tracks have no file of their own to bin.
+        let keptCount = tracks.filter { !$0.isWritable }.count
+        let canBin = keptCount < tracks.count
+        if !canBin {
+            details.append(String(localized: "“Move to Bin” isn't available: CUE and server tracks have no file of their own."))
+        } else if keptCount > 0 {
+            details.append(String(
+                localized: "“Move to Bin” keeps \(keptCount) tracks: CUE and server tracks have no file of their own."
+            ))
+        }
+
         alert.informativeText = details.joined(separator: "\n\n")
         alert.alertStyle = unrelated ? .critical : .warning
 
@@ -76,6 +87,7 @@ enum TrackDeletion {
         alert.addButton(withTitle: String(localized: "Keep in Finder"))
         let bin = alert.addButton(withTitle: String(localized: "Move to Bin"))
         bin.hasDestructiveAction = true
+        bin.isEnabled = canBin
         alert.addButton(withTitle: String(localized: "Cancel"))
         return alert
     }

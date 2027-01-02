@@ -39,9 +39,16 @@ enum PlaylistMenuBuilder {
 
         if playlist.type != .stations {
             // Unlike the export above, this copies the audio files themselves.
-            items.append(.button(title: String(localized: "Export Tracks…")) {
-                playlistManager.showExportPlaylistTracksPanel(for: playlist)
-            })
+            let title = String(localized: "Export Tracks…")
+            // A playlist's tracks are loaded on demand. Until then the item stays available,
+            // and the export itself reports what it leaves out.
+            if !playlist.tracks.isEmpty, !playlist.tracks.contains(where: PlaylistManager.canExport) {
+                items.append(.unavailable(title: title))
+            } else {
+                items.append(.button(title: title) {
+                    playlistManager.showExportPlaylistTracksPanel(for: playlist)
+                })
+            }
         }
 
         guard playlist.isUserEditable else { return items }
